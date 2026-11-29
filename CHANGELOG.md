@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve primary catalog associated files and refuse page edits that would
+  discard them.
+
 - Refuse page edits that would redirect a secondary PDF’s named link through the primary document’s catalog or discard XFA form data. Extend generated metadata and Poppler checks to compare retained values, page positions, and every untouched contract page.
 
 - Refuse page assembly that would discard catalog attachments or publish retained internal page links with unresolved targets, preserving sources and existing output; retain a generated compatibility corpus.
