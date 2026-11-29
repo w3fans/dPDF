@@ -2726,7 +2726,7 @@ impl Application {
                     self.export_pending = false;
                     ui.set_export_busy(false);
                     match result {
-                        Ok(result) => {
+                        Ok(Some(result)) => {
                             if let Some((id, generation, view, clean)) = mark_export {
                                 self.reopen_view = Some((result.path.clone(), view));
                                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.info.id == id)
@@ -2756,6 +2756,7 @@ impl Application {
                             );
                             self.open(ui, result.path);
                         }
+                        Ok(None) => ui.set_status("Page export cancelled".into()),
                         Err(message) => {
                             ui.set_status(format!("Page export failed: {message}").into())
                         }

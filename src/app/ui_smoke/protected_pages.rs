@@ -72,6 +72,11 @@ impl SmokeCheck {
                     !ui.get_export_busy() && !ui.get_password_required(),
                     "Cancelled page operation retained its prompt or busy state"
                 );
+                anyhow::ensure!(
+                    ui.get_status().as_str() == "Page export cancelled",
+                    "Expected a cancellation status, observed: {}",
+                    ui.get_status()
+                );
                 if mode == "close" {
                     anyhow::ensure!(app.tabs.is_empty(), "Close retained the owner tab");
                 } else {

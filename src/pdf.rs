@@ -170,7 +170,8 @@ pub enum Event {
         token: u64,
         text: Result<String, String>,
     },
-    ExportFinished(Result<crate::assembly::ExportResult, String>),
+    // A completed cancellation has no output file.
+    ExportFinished(Result<Option<crate::assembly::ExportResult>, String>),
     PrintFinished(Result<crate::platform::PrintOutcome, String>),
     Notice(String),
     Unavailable(String),
@@ -1048,14 +1049,14 @@ pub fn start() -> Worker {
                     for generation in cancelled {
                         let state = page_pending.remove(&generation).unwrap();
                         state.request.cancel();
-                        let _ = responses.send(Event::ExportFinished(Err("Page export cancelled: document was closed".into())));
+                        let _ = responses.send(Event::ExportFinished(Ok(None)));
                     }
                     let cancelled: Vec<_> = overlay_pending.iter()
                         .filter(|(_, state)| state.request.id == id).map(|(generation, _)| *generation).collect();
                     for generation in cancelled {
                         let state = overlay_pending.remove(&generation).unwrap();
                         state.request.cancel();
-                        let _ = responses.send(Event::ExportFinished(Err("Export cancelled: document was closed".into())));
+                        let _ = responses.send(Event::ExportFinished(Ok(None)));
                     }
                     let cancelled: Vec<_> = working_pending.iter()
                         .filter(|(_, state)| state.request.id == id).map(|(generation, _)| *generation).collect();
