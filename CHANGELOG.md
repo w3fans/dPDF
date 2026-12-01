@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a read-only spool measurement for a generated print job on an operator-selected Windows queue.
+
 ## 0.1.57 - 2026-12-01 - Development preview
 
 - Open page editing directly from the Pages sidebar. Choose a saved signature or
