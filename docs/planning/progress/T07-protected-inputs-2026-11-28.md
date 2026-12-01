@@ -131,3 +131,18 @@ all 16 cases on executable SHA-256
 `c68cff6fdf71156c43be64856d01446d0680aab284bbdeb7ccdb3a2f2b235a93`. The original
 hosted run remains failed. The final source, including the subsequent metadata
 guards, requires a new hosted run and native Windows desktop acceptance.
+
+## Cancellation feedback after the v0.1.57 reconciliation
+
+On the exact `c16e16e` Wayland candidate, replacing a page from a generated
+protected PDF against a pre-existing destination reached the masked prompt.
+The reader rejected a wrong password and accepted cancellation. The primary
+and secondary PDFs retained their original hashes. The prior export retained
+its hash, inode and modification time and remained valid in qpdf. The status
+incorrectly prefixed the cancellation with “Page export failed”.
+
+The follow-up reuses the typed completion for a cancelled page or overlay
+export and retains failures as errors. The protected-page smoke cases now
+check the exact cancellation status as well as prompt and busy-state cleanup,
+owner lifetime and preserved output. Fresh native Windows and independent
+lifecycle and metadata review remain open.
