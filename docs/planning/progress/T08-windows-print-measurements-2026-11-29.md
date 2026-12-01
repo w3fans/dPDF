@@ -66,10 +66,19 @@ After explicit operator selection of a test queue, use the same fixture content
 with a unique basename per trial. Record the Windows build, exact queue, model,
 driver and version, port, processor, connection, paper and orientation. Use the
 normal print dialog for all 50 pages and separately page 7, with fit scaling and
-one copy. In parallel, a read-only observer can identify the new job by its
-unique document name on that queue and capture its ID, datatype, status and
-maximum visible spool bytes using `GetJob` level 2. Keep the sample interval and
-record an unavailable result if the spooler removes the job before observation.
+one copy. Start the read-only queue observer immediately before confirming the
+job. Pass the selected local queue name exactly and use the exact generated
+PDF basename as the title.
+
+```powershell
+py scripts/windows_spool.py --queue "Office test queue" --title "Scenario A print trial 01.pdf" > spool-trial-01.json
+```
+
+The observer uses `EnumJobsW` level 2. It records only the matched job ID,
+datatype, sampled status bits and maximum observed spool size. Keep its sample
+interval with the receipt. An unseen, zero-size or ambiguous job produces an
+unavailable result. The maximum is a sampled value, and a queue may remove the
+job between samples. Record physical sheet timing separately.
 Record time from operator confirmation to the first and last visible sheets
 and retain the output count and content checks. Compare repeated trials under
 equivalent idle queue and driver settings. Keep machine-specific identities and
@@ -79,8 +88,8 @@ the same 50-page input, separate scale cases and a receipt checklist.
 
 On Windows, Microsoft documents [StartDocW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-startdocw)
 as synchronous and returning the print job ID. [GetJob](https://learn.microsoft.com/en-us/windows/win32/printdocs/getjob)
-and [JOB_INFO_2](https://learn.microsoft.com/en-us/windows/win32/printdocs/job-info-2)
-expose job data, including spool bytes. Spool status `PRINTED` can mean the job
+and [EnumJobs](https://learn.microsoft.com/en-us/windows/win32/printdocs/enumjobs)
+expose [JOB_INFO_2](https://learn.microsoft.com/en-us/windows/win32/printdocs/job-info-2) data, including spool bytes. Spool status `PRINTED` can mean the job
 was sent to the printer and does not certify sheet timing. A virtual printer's
 finished PDF length is separately useful as a reproducible output measurement.
 

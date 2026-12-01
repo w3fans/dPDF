@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a read-only spool measurement for a generated print job on an operator-selected Windows queue.
+
 - Record that manual Windows acceptance plus hosted Windows validation meets the stable Windows gate.
 
 - Preserve additional mark-library metadata when updating size or last-used time.
