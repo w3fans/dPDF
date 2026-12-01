@@ -173,25 +173,6 @@ jobs:
             --ref "$SOURCE_REF" --binary target/release/dpdf \
             --pdfium "$RUNNER_TEMP/pdfium/lib/libpdfium.so" --qpdf "$(command -v qpdf)" \
             --output "$RUNNER_TEMP/linux-validation"
-      - name: Check out approved Linux evidence verifier
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: approved-verifier
-          persist-credentials: false
-      - name: Validate Linux evidence completeness
-        run: |
-          set -euo pipefail
-          candidate="$(git rev-parse HEAD)"
-          verifier=.
-          if [ -d approved-verifier ]; then verifier=approved-verifier; fi
-          if [ ! -f "$verifier/scripts/ci/engineering.py" ]; then
-            echo 'Trusted evidence verifier unavailable in the selected base.' >&2
-            exit 1
-          fi
-          python3 "$verifier/scripts/ci/engineering.py" evidence --source "$candidate" --lane linux \
-            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --report "$RUNNER_TEMP/linux-validation/report.json" --output "$RUNNER_TEMP/linux-validation/engineering-evidence.json"
       # A failed native suite still needs its exact diagnostic executable.
       # runtime/validation.json retains FAIL; this never qualifies a release.
       - name: Retain source-bound Linux test runtime
@@ -217,6 +198,26 @@ jobs:
           set -euo pipefail
           python3 scripts/ci/check_minimum_rust.py --source . --commit "$GITHUB_SHA" \
             --output "$RUNNER_TEMP/linux-validation/minimum-rust"
+      # Keep the candidate checkout clean through both the build and minimum Rust checks.
+      - name: Check out approved Linux evidence verifier
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: approved-verifier
+          persist-credentials: false
+      - name: Validate Linux evidence completeness
+        run: |
+          set -euo pipefail
+          candidate="$(git rev-parse HEAD)"
+          verifier=.
+          if [ -d approved-verifier ]; then verifier=approved-verifier; fi
+          if [ ! -f "$verifier/scripts/ci/engineering.py" ]; then
+            echo 'Trusted evidence verifier unavailable in the selected base.' >&2
+            exit 1
+          fi
+          python3 "$verifier/scripts/ci/engineering.py" evidence --source "$candidate" --lane linux \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --report "$RUNNER_TEMP/linux-validation/report.json" --output "$RUNNER_TEMP/linux-validation/engineering-evidence.json"
       - name: Summary
         if: always()
         run: |

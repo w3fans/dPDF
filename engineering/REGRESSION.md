@@ -18,6 +18,9 @@ change.
 Branch protection must be installed explicitly after the workflow lands and
 demonstrates a trusted result. Before enabling required checks, verify that
 the registered release authority can still make its approved versioned push.
-A repository owner checks the workflow provenance and exact receipts during
-bootstrap. A source-policy result alone cannot complete device or release
+During bootstrap, the hosted evidence gate stays closed because the base
+branch has no approved verifier. The workflow retains executed native and
+minimum-Rust receipts for the repository owner's independent review. The
+owner reviews the exact policy revision and check provenance before deploying
+it. A source-policy result alone cannot complete device or release
 qualification.
