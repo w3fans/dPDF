@@ -34,8 +34,8 @@ GTK. Native file dialogs use the desktop portal service.
 
 ## PDFium
 
-Bindings are pinned to `pdfium-render` 0.9.4 and its `pdfium_7881` API feature.
-Use [PDFium binaries release chromium/7881](https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium%2F7881)
+Bindings are pinned to `pdfium-render` 0.9.5 and its `pdfium_8125` API feature.
+Use [PDFium binaries release chromium/8125](https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium%2F8125)
 for the matching OS/architecture, or build that revision yourself. The archive
 contains the library plus LICENSE and licenses/; retain those with a staged runtime.
 
@@ -216,13 +216,18 @@ main and the annotated tag are pushed atomically, and existing tags are never mo
 A failed build leaves a resumable private pending-release marker; retry the same
 command after correcting the failure.
 
-The tag workflow publishes a GitHub development preview using GitHub CLI and its
-repository-scoped ephemeral Actions token.
+Use `./release.sh stable` after the approved milestone acceptance on the
+registered release authority. The tag workflow verifies the release manifest
+and publishes GitHub releases in their recorded channel. Use
+`./release.sh beta` for a qualified numbered beta selected by the installed
+controller. The Git tag and Windows asset names retain the full version,
+such as `v0.3.0-beta.1`. Its Fedora RPM version is `0.3.0~beta.1`
+and its Windows Installer product version is `0.3.1`.
 
 ### Windows installer and portable zip
 
 `.github/workflows/windows-installer.yml` runs for every `v*` tag on a hosted
-Windows runner. It builds `dpdf.exe`, downloads the pinned PDFium 7881 and
+Windows runner. It builds `dpdf.exe`, downloads the pinned PDFium 8125 and
 qpdf 12.4.2 Windows archives (SHA-256 checked by `scripts/ci/runtime.py`), stages
 them with `packaging/windows/stage.ps1 -QpdfBin`, and builds with WiX 5.0.2
 (`packaging/windows/build-msi.ps1`, source `packaging/windows/dpdf.wxs`):

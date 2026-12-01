@@ -2,6 +2,76 @@
 
 ## Unreleased
 
+- Refuse page edits that would redirect a secondary PDF’s named link through the primary document’s catalog or discard XFA form data. Extend generated metadata and Poppler checks to compare retained values, page positions, and every untouched contract page.
+
+- Refuse page assembly that would discard catalog attachments or publish retained internal page links with unresolved targets, preserving sources and existing output; retain a generated compatibility corpus.
+
+- Record generated page-metadata loss cases independently of qpdf structural validity, including dangling page links and dropped attachments.
+
+- Prepare protected secondary page inputs through the owned helper, with immutable snapshots, masked retries, operation cancellation and a bounded additional-snapshot budget; retain generated lifecycle checks.
+
+- Retain an exact-main, generated reproduction of protected secondary PDF preparation for insert, replace and merge; password continuation remains in progress.
+
+- Accept thumbnail drops across the full upper half of a row in page reorder mode.
+
+- Use each release's own verified Windows downloads when reporting delivery status.
+
+- Retry unsaved draft recovery after a storage failure without requiring another edit.
+
+- Clarify that draft recovery restores unsaved edits from a local snapshot.
+
+- Remember the printer used for a successful native print job. Keep the saved
+  printer when a job is cancelled or printed to a file.
+
+- Link the reader readiness guide to the current desktop and physical printing checklists.
+
+- Report Linux print-to-file destination rejections without implying that a job was queued.
+
+- Preselect the configured CUPS default in the native Linux print dialog when
+  dPDF has no saved printer choice.
+
+- Keep native print errors visible when desktop libraries write multiline
+  warnings.
+
+- Package numbered beta versions selected by the installed release controller
+  and preserve their version identity across GitHub, Fedora and Windows.
+
+- Support stable GitHub and Fedora releases through the existing publication adapters.
+
+- Check that reader search reports a complete result at exactly 10,000 occurrences.
+
+- Isolate the Linux printer-discovery test helper from concurrent forks and include the operating-system cause when discovery cannot start.
+
+## 0.1.55 - 2026-11-30 - Development preview
+
+- Route new qualified Fedora releases to the shared apps COPR project while preserving historical build identities.
+
+- Queue page renders immediately when jumping with a page number, bookmark or navigation control.
+
+- Give the reader one toolbar with compact action icons and group secondary controls under View and the tools menu.
+
+- Exclude NASM preassembled regression golden files from the paired PDFium source
+  candidate; retain assembly inputs/notices and record removed-file hashes.
+
+- Accept the verified PDFium exclusion receipt when reusing the Fedora source
+  archive and refuse any archive containing the excluded binary fixtures.
+
+- Configure the Fedora PDFium source build with the packaged Python interpreter
+  and the bundled libpng checkout declared by PDFium 8125.
+
+- Update the bundled PDFium to 8125 with upstream security fixes and pair it with the matching Rust binding.
+
+- Use the installed project policy on the registered release authority so its
+  0rig compatibility controller can prepare the next patch.
+
+- Protect the opened PDF and its file aliases when saving an unchanged copy.
+
+- Record current Linux reader checks through the native Wayland input and file
+  portal paths, with byte-preserving Save As and paired reader measurements.
+
+- Record review annotation round trips in Papers and Firefox and the isolated
+  Fedora 45 preview RPM upgrade and removal.
+
 - Add generated physical-print qualification fixtures for page ranges, rotation
   and cropped pages, and 40 mm marks at three PDF user units.
 
@@ -92,15 +162,9 @@
 - Update the stable-reader readiness record with verified build identities and
   the outstanding desktop, printing and owner acceptance checks.
 
-- Refuse page edits that would redirect a secondary PDF’s named link through the primary document’s catalog or discard XFA form data. Extend generated metadata and Poppler checks to compare retained values, page positions, and every untouched contract page.
-
-- Refuse page assembly that would discard catalog attachments or publish retained internal page links with unresolved targets, preserving sources and existing output; retain a generated compatibility corpus.
-
-- Record generated page-metadata loss cases independently of qpdf structural validity, including dangling page links and dropped attachments.
-
-- Prepare protected secondary page inputs through the owned helper, with immutable snapshots, masked retries, operation cancellation and a bounded additional-snapshot budget; retain generated lifecycle checks.
-
-- Retain an exact-main, generated reproduction of protected secondary PDF preparation for insert, replace and merge; password continuation remains in progress.
+- Refresh cached sidebar thumbnails after loading review so hidden remarks
+  leave no stale highlights. Record native GTK review print-to-file checks.
+- Remove private environment references from qualification records.
 
 ## 0.1.54 - 2026-11-08 - Development preview
 

@@ -11,16 +11,16 @@ for acceptance still due on the actual release candidate.
 | T02 | DONE for reconciliation/publication | T02-documentation-2026-11-13.md; canonical documentation and plan/evidence merged in PR #15; later receipts remain pending |
 | T03 | Lifecycle stack merged | #10/#16/#17 integrated on main. Held-helper, exact-source native print and discovery evidence is retained in [T03 print ownership](T03-print-ownership-2026-11-14.md). Operator and physical-print checks remain in T06/T09/T20 |
 | T04 | DONE for implementation/generated checks | Shared selectors and history fixes merged #4/#9/#12/#13; explicit focus rules and three-scale native X11 replays. See T04-exit-2026-11-13.md; actual Wayland/Windows visual/input acceptance remains T06 |
-| T05 | Tiles merged, representative performance pending | [#26](https://github.com/w3fans/dPDF/pull/26) landed bounded high-zoom tiles and native geometry diagnostics. [Repeat and memory-plateau evidence](T05-high-zoom-2026-11-15.md) uses generated documents. Record office-document performance on the acceptance platforms |
-| T06 | IN_PROGRESS | [Private Wayland controls](T06-wayland-controls-2026-11-29.md) cover viewport, tabs, clipboard and thumbnail reorder. The redraw fix passed both native Weston output moves and [merged](https://github.com/w3fans/dPDF/pull/30). Operator GNOME and Windows acceptance remains open |
+| T05 | Tiles merged, representative performance pending | [#26](https://github.com/w3fans/dPDF/pull/26) landed bounded high-zoom tiles and native geometry diagnostics. [Ten paired current-runtime repetitions](T20-linux-reader-replay-2026-11-29.md#paired-ordinary-path-measurements) stayed within the proposed guard across six generated cases. Record office-document performance on the acceptance platforms |
+| T06 | IN_PROGRESS | [Private Wayland controls](T06-wayland-controls-2026-11-29.md) cover viewport, tabs, clipboard and thumbnail reorder. [Current Linux reader replay](T20-linux-reader-replay-2026-11-29.md#reader-behavior) confirms native input through the file portal, layouts, zoom and Save As. Operator GNOME and Windows acceptance remains open |
 | T07 | REVIEW | [#27](https://github.com/w3fans/dPDF/pull/27) adds the protected input queue and compatibility checks. [Refreshed hosted checks passed](https://github.com/w3fans/dPDF/actions/runs/46214710275), with 36 compatibility cases on each platform and 16 protected-source cases on Linux. Experienced lifecycle/metadata review and owner Scenario B remain |
 | T08 | IN_PROGRESS | [Merged Windows virtual timing](T08-windows-print-measurements-2026-11-29.md) includes separate GDI job IDs and phase measurements for 50 pages and page 7. Physical driver and spool measurements and the optimization decision remain |
 | T09 | FIXTURES_READY | [Physical printer qualification](T09-physical-print-2026-11-29.md) includes page-7 and 40 mm ruler fixtures with exact input hashes. Physical queues, sheet measurements and signed-off results remain pending on Fedora and Windows |
 | T10 | PENDING T06/T07/T09 | Mark/recovery/interop and physical sizing acceptance |
-| T11 | PENDING T06/T10 | Review interop/native and complete Scenario E |
+| T11 | IN_PROGRESS | [Fedora review round trips](T11-review-interop-2026-11-29.md) cover Papers note edits and adding, moving and deleting a Firefox annotation. Windows pointer/text input, print and owner Scenario E remain |
 | T12 | REVIEW | SECURE-REGION-CONTRACT.md requires experienced PDF review; no GO received |
 | T13–T18 | PENDING dependency chain | Removal proof, backend, region UI, templates, modes and independent security/product qualification remain open; production baking stays disabled |
-| T19 | IN_PROGRESS | Parser advisory #14 and [URL dependency update #28](https://github.com/w3fans/dPDF/pull/28) merged after hosted checks and target notice validation. Native package upgrade, default-app behavior and data retention remain pending |
+| T19 | IN_PROGRESS | Parser advisory #14 and [URL dependency update #28](https://github.com/w3fans/dPDF/pull/28) merged after hosted checks and target notice validation. [Isolated Fedora 45 RPM upgrade](T19-fedora-rpm-upgrade-2026-11-29.md) preserved defaults and saved marks. Current-candidate and Windows upgrade acceptance remain |
 | T20 | IN_PROGRESS | [Stable-reader readiness](T20-reader-readiness-2026-11-29.md) records tested identities and outstanding v0.2.0 gates. Owner A–E and stable milestone approval remain pending |
 | T21 | PENDING T12 | Digital-seal interface planning remains open |
 | T22 | OPTIONAL backlog | Optional enhancements excluded from the baseline plan |
@@ -86,6 +86,20 @@ file hashes and a complete file archive under /tmp/dpdf-before-main-a501.*.
 Applied the validated focused fix without discarding async/T02/T12/T19 work;
 unrelated file identities were checked unchanged. No release/tag/version changes.
 
+
+## Independent T19 engine update candidate (14 November local)
+
+Prepared paired PDFium 8125 / pdfium-render 0.9.5 from main e7bec79 in isolated
+/tmp/dpdf-engine-upgrade. This source does not include the unmerged T03 lifecycle
+drafts. See T19-engine-8125-2026-11-14.md and its exact provenance receipt for
+verified crates/archive/source/license identities, coupled pin/source changes and
+actual source checks. Hosted Linux/Windows and 63 generated paired comparisons,
+three actual-window scales and four JPEG display cases passed on c89d8f86. The
+source-bundle audit found NASM golden binaries; 200 exact exclusions retain the
+assembly inputs, and the corrective source candidate needs fresh hosted gates.
+Fedora source build, package/operator and experienced engine review are PENDING.
+No new platform
+or security clearance, version/tag/release or production baking.
 
 Documentation publication candidate: draft PR #15, head
 1b25e39cf1fc38d6288a7073a2f243e339e6d308, tree
