@@ -1,11 +1,15 @@
 # Windows validation: hosted
 
-Result: **QUEUED**
+Result: **CANCELLED**
 
-Source: `main` / `2c0050a659e809aa40edccd6b4c6a594c0f74edc`
+Source: `2c0050a659e809aa40edccd6b4c6a594c0f74edc`
 
-Receipt time: 2026-12-01T05:49:16.970546+00:00
+Windows validation was cancelled before completion; partial checks do not qualify this commit
 
 Run: https://github.com/w3fans/dPDF/actions/runs/46585717562
 
-No Windows checks have passed in this receipt. The final report will update this branch.
+- ci-contract: PASS
+- powershell-syntax: PASS
+- build: PASS
+- unit-tests: PASS
+- mark-metadata-contention: PASS
