@@ -1,11 +1,126 @@
 {
   "schema": 1,
-  "source_commit": "3741a3a4d65d90a4a046583ebddbcb91b8fda706",
-  "source_ref": "main",
   "lane": "hosted",
-  "status": "QUEUED",
-  "checks": [],
+  "runner_name": "GitHub Actions 1000004391",
+  "runner_environment": "github-hosted",
+  "source_ref": "main",
+  "source_commit": "3741a3a4d65d90a4a046583ebddbcb91b8fda706",
+  "status": "CANCELLED",
+  "checks": [
+    {
+      "name": "ci-contract",
+      "status": "PASS"
+    },
+    {
+      "name": "powershell-syntax",
+      "status": "PASS"
+    },
+    {
+      "name": "build",
+      "command": [
+        "powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "D:\\a\\dPDF\\dPDF\\source\\build.ps1",
+        "-Release",
+        "-ArtifactManifest",
+        "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dpdf-validation-wvqugums\\cargo-artifacts.jsonl"
+      ],
+      "status": "PASS",
+      "exit_code": 0,
+      "seconds": 180.329
+    },
+    {
+      "name": "unit-tests",
+      "command": [
+        "C:\\Users\\runneradmin\\.cargo\\bin\\cargo.exe",
+        "test",
+        "--locked",
+        "--release"
+      ],
+      "status": "PASS",
+      "exit_code": 0,
+      "seconds": 42.203
+    },
+    {
+      "name": "mark-metadata-contention",
+      "command": [
+        "C:\\hostedtoolcache\\windows\\Python\\3.12.10\\x64\\python.exe",
+        "D:\\a\\dPDF\\dPDF\\source\\scripts\\ci\\trace_mark_metadata.py",
+        "--cargo",
+        "C:\\Users\\runneradmin\\.cargo\\bin\\cargo.exe",
+        "--cases",
+        "32"
+      ],
+      "status": "PASS",
+      "exit_code": 0,
+      "seconds": 37.422
+    }
+  ],
   "run_attempt": "1",
-  "reported_at": "2026-12-01T19:46:05.977722+00:00",
-  "run_url": "https://github.com/w3fans/dPDF/actions/runs/46729985000"
+  "started_at": "2026-12-01T19:46:50.209400+00:00",
+  "run_url": "https://github.com/w3fans/dPDF/actions/runs/46729985000",
+  "unqualified": [
+    "physical printer output",
+    "manual pointer/clipboard interaction",
+    "installer and default-app integration",
+    "interactive windows, password/recovery UI and native print dialog"
+  ],
+  "desktop_context": {
+    "session_id": 2,
+    "station_visible": true,
+    "input_desktop_accessible": true
+  },
+  "runtimes": {
+    "pdfium": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dpdf-validation-wvqugums\\runtime\\pdfium\\bin\\pdfium.dll",
+    "pdfium_archive_sha256": "9a964261760cff52570aabf038ab346d3a5034dd8b30d0d5fe8861235d356b8b",
+    "qpdf": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dpdf-validation-wvqugums\\runtime\\qpdf\\qpdf-12.4.2-msvc64\\bin\\qpdf.exe",
+    "qpdf_archive_sha256": "db87077e683630c1217e0e8f9a20a9749d952ab676e881c3689187763a5de25d"
+  },
+  "toolchain": "cargo 1.100.0 (3acc79c0c 2026-11-05)\nrelease: 1.100.0\ncommit-hash: 3acc79c0c841844675bc53a605922dbfc441e750\ncommit-date: 2026-11-05\nhost: x86_64-pc-windows-msvc\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:Schannel)\nos: Windows 10.0.26100 (Windows 11 ServerDatacenter) [64-bit]\n",
+  "compiler": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: x86_64-pc-windows-msvc\nrelease: 1.100.0\nLLVM version: 23.1.5\n",
+  "artifact_identity": {
+    "schema": 1,
+    "source_commit": "3741a3a4d65d90a4a046583ebddbcb91b8fda706",
+    "target": "x86_64-pc-windows-msvc",
+    "adapter_sha256": "cdf3420a06d13f17bc7201363b59e00df1a4f7e966ae027521e96e6a93fab606",
+    "profile": "release",
+    "compiler_sha256": "698f45a67e59874026cab3dd64e006568182c32cd41b91ebee512d8ab10c398d",
+    "cargo_sha256": "dae5d7b4318559fffca2be336cabf7d6cae1a1d20a5e2f584384780c99accb58",
+    "flags_sha256": "a02f7b7adf2937a71a276f239d8daeb8afc5958a4a67da4d7cc0e2945f5be926"
+  },
+  "artifact_reused": false,
+  "binary_sha256": "d8403055f806bd87f32686f5ed7083c3497871684b4113752471ab32776c037e",
+  "active_check": "clippy",
+  "job_result": "cancelled",
+  "error": "Windows validation was cancelled before completion; partial checks do not qualify this commit",
+  "failure_logs": [
+    {
+      "name": "bootstrap",
+      "tail": "Running build\r\nRunning unit-tests\r\nRunning mark-metadata-contention\r\nRunning clippy\r\n"
+    },
+    {
+      "name": "ci-contract",
+      "tail": "......Waiting for fixture file handles to close\r\n.....................\r\n----------------------------------------------------------------------\r\nRan 27 tests in 10.277s\r\n\r\nOK\r\n"
+    },
+    {
+      "name": "powershell-syntax",
+      "tail": "PASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\build.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\stage.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\register.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\harness\\scripts\\ci\\install-windows-runner.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\scripts\\windows-print-dialog.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\scripts\\windows-drop-source.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\build-msi.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\test-msi.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\package-preview.ps1\r\n"
+    },
+    {
+      "name": "toolchain",
+      "tail": "cargo 1.100.0 (3acc79c0c 2026-11-05)\nrelease: 1.100.0\ncommit-hash: 3acc79c0c841844675bc53a605922dbfc441e750\ncommit-date: 2026-11-05\nhost: x86_64-pc-windows-msvc\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:Schannel)\nos: Windows 10.0.26100 (Windows 11 ServerDatacenter) [64-bit]\n"
+    },
+    {
+      "name": "compiler",
+      "tail": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: x86_64-pc-windows-msvc\nrelease: 1.100.0\nLLVM version: 23.1.5\n"
+    },
+    {
+      "name": "clippy",
+      "tail": ""
+    }
+  ]
 }
