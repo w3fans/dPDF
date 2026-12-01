@@ -12,6 +12,18 @@
 
 - Provide public dPDF engineering contracts, regression verification and original portable PDF fixtures.
 
+## 0.1.56 - 2026-12-01 - Development preview
+
+- Keep deleted review replies out of a new note and its exported PDF.
+
+- Retry a Windows test-runtime download once when its signed redirect expires.
+
+- Show a selection prompt when the mark library opens with no loaded mark.
+
+- Keep status messages readable when the active review revision has a long name.
+
+- Accept thumbnail drops across the full upper half of a row in page reorder mode.
+
 - Use each release's own verified Windows downloads when reporting delivery status.
 
 - Retry unsaved draft recovery after a storage failure without requiring another edit.
