@@ -597,6 +597,31 @@ impl SmokeCheck {
                     .tabs
                     .get(app.active)
                     .is_some_and(|t| t.review_ready && t.review.is_some());
+            if mode == "replace-note" {
+                match self.stage {
+                    0 if ready => {
+                        let before = &app.tabs[app.active].review.as_ref().unwrap().model;
+                        anyhow::ensure!(before.remarks.len() == 1, "Expected one saved note");
+                        app.select_remark(ui, 0, true);
+                        ui.set_review_tool(1);
+                        ui.set_review_text("Fresh unrelated note after deletion".into());
+                        app.add_remark(ui, 0, (0.55, 0.50), (0.55, 0.50));
+                        let path = PathBuf::from(
+                            std::env::var_os("DPDF_SMOKE_REVIEW_OUTPUT")
+                                .ok_or_else(|| anyhow::anyhow!("Missing review output path"))?,
+                        );
+                        app.save_workspace_to(ui, path, crate::review::ExportMode::Current);
+                        self.stage = 1;
+                    }
+                    1 if ready && !app.export_pending && app.tabs.len() == 2 => {
+                        println!("review: deleted a saved note and exported its replacement");
+                        let _ = slint::quit_event_loop();
+                        self.stage = 2;
+                    }
+                    _ => {}
+                }
+                return Ok(());
+            }
             let point = |app: &Application, x: f32, y: f32| {
                 let page = &app.layout.as_ref().unwrap().pages[0];
                 slint::LogicalPosition::new(
@@ -1963,6 +1988,25 @@ impl SmokeCheck {
                 {
                     self.failure =
                         Some("Invalid page entries moved the view or gave no explanation".into());
+                    let _ = slint::quit_event_loop();
+                    return;
+                }
+                let review_loaded = ui.get_review_loaded();
+                let review_status = ui.get_review_status();
+                ui.set_review_loaded(true);
+                ui.set_review_status(concat!(
+                    "Remarks on · Contract revision for production approval with supplementary ",
+                    "working notes and a separate print-colour review",
+                ).into());
+                let _ = ui.window().take_snapshot();
+                let message_width = ui.get_status_message_width();
+                ui.set_review_loaded(review_loaded);
+                ui.set_review_status(review_status);
+                // The normal minimum window width is 900 logical pixels.
+                if message_width < 360.0 {
+                    self.failure = Some(format!(
+                        "The review summary squeezed page-entry feedback to {message_width:.0} logical pixels"
+                    ));
                     let _ = slint::quit_event_loop();
                     return;
                 }

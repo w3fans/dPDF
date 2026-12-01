@@ -12,6 +12,21 @@
 
 - Retain an exact-main, generated reproduction of protected secondary PDF preparation for insert, replace and merge; password continuation remains in progress.
 
+## 0.1.57 - 2026-12-01 - Development preview
+
+- Open page editing directly from the Pages sidebar. Choose a saved signature or
+  stamp from the reader toolbar and place it at its saved millimetre size.
+
+## 0.1.56 - 2026-12-01 - Development preview
+
+- Keep deleted review replies out of a new note and its exported PDF.
+
+- Retry a Windows test-runtime download once when its signed redirect expires.
+
+- Show a selection prompt when the mark library opens with no loaded mark.
+
+- Keep status messages readable when the active review revision has a long name.
+
 - Accept thumbnail drops across the full upper half of a row in page reorder mode.
 
 - Use each release's own verified Windows downloads when reporting delivery status.

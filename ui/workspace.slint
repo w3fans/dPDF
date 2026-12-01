@@ -60,6 +60,7 @@ export component Workspace inherits Window {
         ? "Page " + (root.current-page + 1) + " of " + root.page-count + "  ·  " + root.view-label + "  ·  " + root.zoom-label
             + (root.review-loaded ? "  ·  " + root.review-status : "")
         : "";
+    out property <length> status-message-width: status-message.width;
     in property <string> review-status;
     in property <string> review-count;
     in property <[ReviewTile]> review-tiles;
@@ -205,6 +206,11 @@ export component Workspace inherits Window {
     in-out property <int> print-scaling: 0;
     callback open();
     callback drop-page-at(data-transfer, float);
+    function toggle-page-tools() {
+        if !root.page-ops-visible { root.operation-pages = "" + (root.current-page + 1); }
+        root.page-ops-visible = !root.page-ops-visible;
+    }
+    callback open-mark-picker();
     callback open-mark-studio();
     pure callback can-drop-files(data-transfer) -> bool;
     callback drop-files(data-transfer);
@@ -364,6 +370,12 @@ export component Workspace inherits Window {
                     }
                     ToolbarButton { description: "Zoom in (Ctrl++)"; text: "+"; enabled: root.has-document; clicked => { root.zoom(1.2); } }
                     Button { text: "View"; clicked => { overflow-menu.close(); view-menu.show(); } }
+                    Button {
+                        text: "Marks";
+                        enabled: root.has-document && !root.password-required;
+                        Tooltip { text: @markdown("Place a saved signature or stamp"); }
+                        clicked => { view-menu.close(); overflow-menu.close(); root.open-mark-picker(); }
+                    }
                     ToolbarButton {
                         description: "Document tools and settings";
                         icon: @image-url("assets/toolbar-more.png");
@@ -405,8 +417,8 @@ export component Workspace inherits Window {
                             padding: 8px; spacing: 4px;
                             Button { text: "Copy selected text"; enabled: root.text-selected; clicked => { overflow-menu.close(); root.copy-text(); } }
                             Button { text: "Share…"; enabled: root.has-document; clicked => { overflow-menu.close(); root.share-visible = !root.share-visible; } }
-                            Button { text: "Edit pages…"; enabled: root.has-document && !root.export-busy; clicked => { overflow-menu.close(); root.operation-pages = "" + (root.current-page + 1); root.page-ops-visible = !root.page-ops-visible; } }
-                            Button { text: "Marks…"; clicked => { overflow-menu.close(); root.open-mark-studio(); } }
+                            Button { text: "Edit pages…"; enabled: root.has-document && !root.export-busy; clicked => { overflow-menu.close(); root.toggle-page-tools(); } }
+                            Button { text: "Mark studio…"; clicked => { overflow-menu.close(); root.open-mark-studio(); } }
                             Button { text: "Review…"; enabled: root.has-document; clicked => { overflow-menu.close(); root.review-visible = !root.review-visible; } }
                             CheckBox { text: "Show remarks"; checked <=> root.remarks-on; enabled: root.review-ready; toggled => { root.filter-reviews(root.review-filter); } }
                             ComboBox {
@@ -625,11 +637,24 @@ export component Workspace inherits Window {
                     width: root.sidebar-visible ? 200px : 0px; background: Palette.background;
                     VerticalLayout {
                         padding: 5px; spacing: 4px;
-                        ComboBox {
-                            model: ["Pages", "Bookmarks", "Review"];
-                            enabled: !root.arranging;
-                            current-index <=> root.sidebar-tab;
-                            selected(value) => { root.select-sidebar(self.current-index); }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            ComboBox {
+                                model: ["Pages", "Bookmarks", "Review"];
+                                min-width: 0px;
+                                preferred-width: 0px;
+                                horizontal-stretch: 1;
+                                enabled: !root.arranging;
+                                current-index <=> root.sidebar-tab;
+                                selected(value) => { root.select-sidebar(self.current-index); }
+                            }
+                            if root.sidebar-tab == 0 && root.has-document: Button {
+                                text: root.page-ops-visible ? "Done" : "Edit";
+                                accessible-label: root.page-ops-visible ? "Close page editing" : "Edit pages";
+                                enabled: !root.export-busy && !root.password-required;
+                                Tooltip { text: @markdown("\{root.page-ops-visible ? "Close page editing" : "Edit pages"}"); }
+                                clicked => { root.toggle-page-tools(); }
+                            }
                         }
                         if root.arranging: HorizontalLayout {
                             Text { text: "Output page order"; color: Palette.foreground; vertical-alignment: center; }
@@ -798,8 +823,23 @@ export component Workspace inherits Window {
                 height: 28px; background: Palette.alternate-background;
                 HorizontalLayout {
                     padding-left: 8px; padding-right: 8px; spacing: 14px;
-                    Text { text: root.busy ? "Working…  " + root.status : root.status; horizontal-stretch: 1; overflow: elide; color: Palette.foreground; vertical-alignment: center; }
-                    Text { text: root.status-detail; color: Palette.foreground; vertical-alignment: center; }
+                    status-message := Text {
+                        text: root.busy ? "Working…  " + root.status : root.status;
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                        color: Palette.foreground;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.status-detail;
+                        // Revision labels can be wider than the whole status bar.
+                        min-width: 0px; max-width: root.width * 0.55;
+                        horizontal-stretch: 0;
+                        overflow: elide;
+                        color: Palette.foreground;
+                        vertical-alignment: center;
+                    }
                 }
             }
         }
