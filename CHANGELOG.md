@@ -14,6 +14,32 @@
 
 - Retain an exact-main, generated reproduction of protected secondary PDF preparation for insert, replace and merge; password continuation remains in progress.
 
+## 0.1.64 - 2026-12-03 - Development preview
+
+- Show a direct Place button in the Marks picker when there is one saved signature or stamp.
+
+- Keep Find closed when no PDF is open and Ctrl+F or F3 is pressed.
+
+## 0.1.63 - 2026-12-02 - Development preview
+
+- Close the saved signature and stamp picker with Escape.
+
+- Apply an edited stamp opacity when pressing Enter in the opacity field.
+
+## 0.1.62 - 2026-12-02 - Development preview
+
+- Make Ctrl+wheel zoom work over blank page margins and between pages.
+
+- Keep the current reading position when changing fit modes.
+
+- Cancel unfinished searches when Find closes so the reader stays on the current page.
+
+## 0.1.61 - 2026-12-02 - Development preview
+
+- Draw visible pages before prefetching adjacent pages when navigating or scrolling.
+
+- Bring the requested right-hand page into view when jumping in a zoomed two-page spread.
+
 ## 0.1.60 - 2026-12-02 - Development preview
 
 - Limit continuous-view rendering and resize-anchor searches to the relevant page bands.

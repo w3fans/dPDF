@@ -170,6 +170,8 @@ export component Workspace inherits Window {
     out property <float> mark-handle-window-y;
     out property <float> mark-width-window-x;
     out property <float> mark-width-window-y;
+    out property <float> mark-opacity-window-x;
+    out property <float> mark-opacity-window-y;
     in-out property <string> mark-width;
     in-out property <string> mark-height;
     in-out property <string> mark-opacity: "100";
@@ -235,6 +237,7 @@ export component Workspace inherits Window {
     callback rotate();
     callback change-view(int);
     callback search(string);
+    callback cancel-search();
     callback next-result(int);
     callback select-sidebar(int);
     callback select-text(int, float, float, float, float, bool);
@@ -260,6 +263,13 @@ export component Workspace inherits Window {
     public function focus-reader() {
         if !root.password-required { keys.focus(); }
     }
+    function close-search-panel() {
+        if (root.search-visible) {
+            root.search-visible = false;
+            root.cancel-search();
+            keys.focus();
+        }
+    }
     forward-focus: keys;
     keys := FocusScope {
         capture-key-pressed(event) => {
@@ -271,7 +281,13 @@ export component Workspace inherits Window {
                 if (event.text == "o") { root.open(); return accept; }
                 if ((event.text == "s" || event.text == "S")) { root.save-copy(); return accept; }
                 if (event.text == "p") { if root.has-document { root.request-print(); } return accept; }
-                if (event.text == "f") { root.search-visible = true; search-input.focus(); return accept; }
+                if (event.text == "f") {
+                    if root.has-document {
+                        root.search-visible = true;
+                        search-input.focus();
+                    }
+                    return accept;
+                }
                 if (event.text == "+" || event.text == "=") { root.zoom(1.2); return accept; }
                 if (event.text == "-") { root.zoom(1 / 1.2); return accept; }
                 if (event.text == "0") { root.fit(1); return accept; }
@@ -280,8 +296,14 @@ export component Workspace inherits Window {
             }
             if (event.text == Key.F9) { root.sidebar-visible = !root.sidebar-visible; return accept; }
             if (event.text == Key.F1) { root.show-about(); return accept; }
-            if (event.text == Key.F3) { root.search-visible = true; root.next-result(event.modifiers.shift ? -1 : 1); return accept; }
-            if (event.text == Key.Escape) { view-menu.close(); overflow-menu.close(); root.zoom-entry = root.zoom-label; keys.focus(); root.review-tool=0; root.clear-selection(); root.search-visible = false; root.share-visible = false; root.privacy-visible = false; root.print-visible = false; root.page-ops-visible = false; return accept; }
+            if (event.text == Key.F3) {
+                if root.has-document {
+                    root.search-visible = true;
+                    root.next-result(event.modifiers.shift ? -1 : 1);
+                }
+                return accept;
+            }
+            if (event.text == Key.Escape) { view-menu.close(); overflow-menu.close(); root.zoom-entry = root.zoom-label; keys.focus(); root.review-tool=0; root.clear-selection(); root.close-search-panel(); root.share-visible = false; root.privacy-visible = false; root.print-visible = false; root.page-ops-visible = false; return accept; }
             return reject;
         }
         key-pressed(event) => {
@@ -350,7 +372,14 @@ export component Workspace inherits Window {
                         description: "Find (Ctrl+F)";
                         icon: @image-url("assets/toolbar-find.png");
                         enabled: root.has-document;
-                        clicked => { root.search-visible = !root.search-visible; search-input.focus(); }
+                        clicked => {
+                            if (root.search-visible) {
+                                root.close-search-panel();
+                            } else {
+                                root.search-visible = true;
+                                search-input.focus();
+                            }
+                        }
                     }
                     Rectangle { horizontal-stretch: 1; }
                     ToolbarButton { description: "Previous page"; text: "‹"; enabled: root.has-document; clicked => { root.navigate(-1); } }
@@ -469,7 +498,7 @@ export component Workspace inherits Window {
                     Button { text: "Previous"; clicked => { root.next-result(-1); } }
                     Button { text: "Next"; clicked => { root.next-result(1); } }
                     Text { text: root.search-label; min-width: 150px; color: Palette.foreground; vertical-alignment: center; }
-                    Button { text: "×"; clicked => { root.search-visible = false; keys.focus(); } }
+                    Button { text: "×"; clicked => { root.close-search-panel(); } }
                 }
             }
             if root.privacy-visible: Rectangle {
@@ -588,7 +617,17 @@ export component Workspace inherits Window {
                         LineEdit { changed has-focus => { root.mark-height-editing = self.has-focus; } text <=> root.mark-height; enabled: root.mark-selected; width: 65px; accepted => { root.apply-mark-size(false); } }
                         CheckBox { text: "Lock ratio"; checked <=> root.mark-lock; enabled: root.mark-selected; }
                         Text { text: "Opacity %"; color: Palette.foreground; vertical-alignment: center; }
-                        LineEdit { changed has-focus => { root.mark-opacity-editing = self.has-focus; } text <=> root.mark-opacity; enabled: root.mark-selected; width: 55px; }
+                        LineEdit {
+                            property <length> window-x: self.absolute-position.x;
+                            property <length> window-y: self.absolute-position.y;
+                            changed window-x => { root.mark-opacity-window-x = self.window-x / 1px; }
+                            changed window-y => { root.mark-opacity-window-y = self.window-y / 1px; }
+                            changed has-focus => { root.mark-opacity-editing = self.has-focus; }
+                            text <=> root.mark-opacity;
+                            enabled: root.mark-selected;
+                            width: 55px;
+                            accepted => { root.apply-mark-size(false); }
+                        }
                         Button { text: "Apply"; enabled: root.mark-selected; clicked => { root.apply-mark-size(false); } }
                         Button { text: "Reset size"; enabled: root.mark-selected; clicked => { root.apply-mark-size(true); } }
                         Button { text: "Remove"; enabled: root.mark-selected; clicked => { root.remove-mark(); } }

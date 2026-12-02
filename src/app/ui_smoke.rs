@@ -528,10 +528,24 @@ impl SmokeCheck {
                     if ui.get_tab_strip_x().abs() > 0.5 {
                         anyhow::bail!("Closing every tab retained a scroll offset");
                     }
-                    app.open(ui, self.tab_reopen.as_ref().unwrap().clone());
+                    self.pending_key = Some((true, "f".into()));
                     self.stage = 11;
                 }
-                11 if app.tabs.len() == 1 && ready => {
+                11 => {
+                    if ui.get_search_visible() {
+                        anyhow::bail!("Ctrl+F opened Find without a document");
+                    }
+                    self.pending_key = Some((false, slint::platform::Key::F3.into()));
+                    self.stage = 12;
+                }
+                12 => {
+                    if ui.get_search_visible() {
+                        anyhow::bail!("F3 opened Find without a document");
+                    }
+                    app.open(ui, self.tab_reopen.as_ref().unwrap().clone());
+                    self.stage = 13;
+                }
+                13 if app.tabs.len() == 1 && ready => {
                     visible(app)?;
                     if app.active != 0 || ui.get_tab_strip_x().abs() > 0.5 {
                         anyhow::bail!("Reopening a document inherited a stale tab position");
@@ -540,7 +554,7 @@ impl SmokeCheck {
                         "tabs: resizing, active/background closure and empty-to-reopen preserve tab visibility and identity"
                     );
                     let _ = slint::quit_event_loop();
-                    self.stage = 12;
+                    self.stage = 14;
                 }
                 _ => {}
             }
@@ -1824,6 +1838,17 @@ impl SmokeCheck {
                 let id = tab.info.id;
                 assert!(blocked.try_send(Command::Snapshot(id)).is_ok());
                 let live = std::mem::replace(&mut app.worker.commands, blocked);
+                app.search(ui, "cancelled-find-fixture".into());
+                let cancelled = app.worker.search_token.load(Ordering::Relaxed);
+                app.cancel_search(ui);
+                assert_ne!(app.worker.search_token.load(Ordering::Relaxed), cancelled);
+                assert!(!app.search_in_progress && ui.get_search_label().is_empty());
+                app.flush_search(ui);
+                assert!(matches!(queued.try_recv(), Ok(Command::Snapshot(_))));
+                app.flush_search(ui);
+                assert!(matches!(queued.try_recv(), Err(mpsc::TryRecvError::Empty)));
+                assert!(app.worker.commands.try_send(Command::Snapshot(id)).is_ok());
+                println!("smoke: closing Find cancelled the deferred search");
                 app.search(ui, "obsolete-query-that-is-not-in-the-fixture".into());
                 ui.set_query("payment".into());
                 app.search(ui, "payment".into());
@@ -1846,6 +1871,9 @@ impl SmokeCheck {
                     let _ = slint::quit_event_loop();
                     return;
                 }
+                let completed_label = ui.get_search_label();
+                app.cancel_search(ui);
+                assert_eq!(ui.get_search_label(), completed_label);
                 app.next_result(ui, 1);
                 let active = app.active;
                 app.tabs[active].view.mode = ViewMode::Continuous;
@@ -2476,15 +2504,25 @@ impl SmokeCheck {
                 ui.set_mark_width("35".into());
                 ui.set_mark_height("25".into());
                 ui.set_mark_opacity("70".into());
-                app.size_mark(ui, false);
+                let _ = ui.window().take_snapshot();
+                let point = slint::LogicalPosition::new(
+                    ui.get_mark_opacity_window_x() + 20.0,
+                    ui.get_mark_opacity_window_y() + 12.0,
+                );
+                self.pending_selection = Some((point, point));
+                self.pending_key = Some((false, slint::platform::Key::Return.into()));
+                self.stage = 92;
+            }
+            92 => {
                 let mark = &app.tabs[0].marks.items[0];
                 if (mark.placement.geometry.width_mm - 35.0).abs() > 0.001
                     || (mark.placement.opacity - 0.7).abs() > 0.001
                 {
-                    self.failure = Some("Numeric mark controls did not apply".into());
+                    self.failure = Some("Enter did not apply the numeric mark controls".into());
                     let _ = slint::quit_event_loop();
                     return;
                 }
+                ui.invoke_focus_reader();
                 self.pending_key = Some((true, "z".into()));
                 self.stage = 41;
             }
