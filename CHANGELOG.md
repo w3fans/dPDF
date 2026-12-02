@@ -12,6 +12,24 @@
 
 - Provide public dPDF engineering contracts, regression verification and original portable PDF fixtures.
 
+- Exercise the registered release controller and its project policy in temporary integration fixtures.
+
+- Record the verified preview packages, desktop results and remaining reader acceptance gates.
+
+## 0.1.59 - 2026-12-01 - Development preview
+
+- Keep long revision labels from feeding back into the reader window layout.
+
+- Protect other open PDF paths when saving output from the native print dialog.
+
+## 0.1.58 - 2026-12-01 - Development preview
+
+- Restore visible page and zoom measurements for the compact reader toolbar.
+
+- Share a successfully saved PDF copy directly from its source tab.
+
+- Protect other open PDFs from being overwritten by Save As or edited-copy exports.
+
 ## 0.1.57 - 2026-12-01 - Development preview
 
 - Open page editing directly from the Pages sidebar. Choose a saved signature or

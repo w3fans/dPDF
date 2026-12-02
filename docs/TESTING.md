@@ -372,7 +372,8 @@ Wayland/Windows visual/input acceptance remains T06.
 adapter unit tests using temporary generated project files and mocked controller
 process results. CI runs this suite without private tooling. It checks adapter
 arguments, synchronized versions, changelog/notes and licensing, resume, mismatches,
-controller failures and refusal of stable/three-digit preview targets. These tests
+controller failures, unsupported version results, and refusal to cross a
+stable milestone through a patch. These tests
 do not implement or qualify the controller's version-allocation algorithm.
 
 On the release authority, explicitly test the installed standard controller:
@@ -381,14 +382,19 @@ On the release authority, explicitly test the installed standard controller:
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-release-version.py --integration-policy ops/release-policy.json
 ```
 
-This requires the controller under `${ORIG_HOME:-/www/0rig}` and Ruby; missing
-prerequisites exit with an error. It copies the policy and public shell adapter to
-a temporary project and exercises real preflight/validation there. The two injected
-process/result tests are skipped in integration mode and covered by the unit run.
-No project release version, tag or published artifact changes. Retain the command,
-source/controller identity and platform with the receipt; a local pass does not
-qualify a different authority installation. The adapter uses the tracked
-`ops/release-policy.json`; do not substitute an unverified policy schema.
+Pass the policy used by the registered release checkout. The command above
+uses the tracked JSON policy on an installation that supports it. For a checkout
+with an installed YAML policy, pass that policy path. Use the existing
+[release workflow](BUILDING.md#releases) to identify the installed policy.
+
+The fixture copies the selected policy, the public adapter and the project's
+installed fallback controller when present. The adapter runs its ordinary
+controller selection and checks patch, stable and numbered beta preparation and
+resumption in temporary project files. An installation that returns an
+unnumbered beta fails the check for that channel.
+The mocked policy-routing and process/result cases run in public unit mode.
+Record the source, selected controller identity and both test outcomes with the
+receipt. Project release metadata, tags and published assets stay unchanged.
 
 ## Graphical mark studio acceptance
 
@@ -1012,9 +1018,11 @@ before accepting this numerical policy or reusing it with another engine pair.
 
 `benchmark-reader-window.py --binary PATH --pdfium PATH --qpdf PATH --repeat 3
 --output report.json` measures Linux/private-X11 GUI timing upper bounds with
-deterministically generated per-page fiducials. It requires xdotool and
-ImageMagick import. The launch phase includes a Fit Page request; input and
-capture overhead are retained. This is neither stock-startup latency nor
+deterministically generated per-page fiducials. It requires xdotool,
+ImageMagick import and Tesseract. A separate untimed window locates the active
+page number field and Fit page control, including the compact reader's View
+menu. The launch phase includes a Fit Page request; input and capture overhead
+are retained. This is neither stock-startup latency nor
 Windows operator acceptance. Generated inputs and runtime hashes are checked,
 and current/peak process RSS is recorded separately from child-tree memory.
 
