@@ -165,9 +165,7 @@ pub(super) fn completed(
         return;
     };
     if !state.request.matches(&completion.ticket) {
-        let _ = responses.send(Event::ExportFinished(Err(
-            "Export cancelled before publication".into(),
-        )));
+        let _ = responses.send(Event::ExportFinished(Ok(None)));
         return;
     }
     let result = (|| -> Result<Option<crate::assembly::ExportResult>> {
@@ -200,7 +198,8 @@ pub(super) fn completed(
                     state.request.claim_publication(&completion.ticket),
                     "Export cancelled before publication"
                 );
-                Ok(Some(staged.publish()?))
+                let open_sources: Vec<_> = documents.values().map(|d| d.path.as_path()).collect();
+                Ok(Some(staged.publish(&open_sources)?))
             }
         }
     })();
@@ -208,9 +207,7 @@ pub(super) fn completed(
         Ok(None) => {}
         result => {
             let _ = responses.send(Event::ExportFinished(
-                result
-                    .and_then(|value| value.context("Missing prepared export result"))
-                    .map_err(|error| format!("{error:#}")),
+                result.map_err(|error| format!("{error:#}")),
             ));
         }
     }

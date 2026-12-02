@@ -9,6 +9,8 @@
 - Preserve primary catalog associated files and refuse page edits that would
   discard them.
 
+- Report cancelled page exports accurately and preserve prior output.
+
 - Refuse page edits that would redirect a secondary PDF’s named link through the primary document’s catalog or discard XFA form data. Extend generated metadata and Poppler checks to compare retained values, page positions, and every untouched contract page.
 
 - Refuse page assembly that would discard catalog attachments or publish retained internal page links with unresolved targets, preserving sources and existing output; retain a generated compatibility corpus.
@@ -18,6 +20,43 @@
 - Prepare protected secondary page inputs through the owned helper, with immutable snapshots, masked retries, operation cancellation and a bounded additional-snapshot budget; retain generated lifecycle checks.
 
 - Retain an exact-main, generated reproduction of protected secondary PDF preparation for insert, replace and merge; password continuation remains in progress.
+
+## 0.1.60 - 2026-12-02 - Development preview
+
+- Limit continuous-view rendering and resize-anchor searches to the relevant page bands.
+
+- Exercise the registered release controller and its project policy in temporary integration fixtures.
+
+- Record the verified preview packages, desktop results and remaining reader acceptance gates.
+
+## 0.1.59 - 2026-12-01 - Development preview
+
+- Keep long revision labels from feeding back into the reader window layout.
+
+- Protect other open PDF paths when saving output from the native print dialog.
+
+## 0.1.58 - 2026-12-01 - Development preview
+
+- Restore visible page and zoom measurements for the compact reader toolbar.
+
+- Share a successfully saved PDF copy directly from its source tab.
+
+- Protect other open PDFs from being overwritten by Save As or edited-copy exports.
+
+## 0.1.57 - 2026-12-01 - Development preview
+
+- Open page editing directly from the Pages sidebar. Choose a saved signature or
+  stamp from the reader toolbar and place it at its saved millimetre size.
+
+## 0.1.56 - 2026-12-01 - Development preview
+
+- Keep deleted review replies out of a new note and its exported PDF.
+
+- Retry a Windows test-runtime download once when its signed redirect expires.
+
+- Show a selection prompt when the mark library opens with no loaded mark.
+
+- Keep status messages readable when the active review revision has a long name.
 
 - Accept thumbnail drops across the full upper half of a row in page reorder mode.
 
