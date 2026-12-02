@@ -35,11 +35,19 @@ pub struct Frame {
     pub rgba: Vec<u8>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PagePasswordRequest {
+    pub id: DocumentId,
+    pub generation: u64,
+    pub input: u64,
+}
+
 pub enum Command {
     Open(DocumentId, PathBuf),
     OpenSnapshot(DocumentId, PathBuf, Arc<Vec<u8>>),
     Snapshot(DocumentId),
     Unlock(DocumentId, String),
+    PagePassword(PagePasswordRequest, Option<String>),
     LoadReview(DocumentId, u64),
     PrintReviewed {
         id: DocumentId,
@@ -132,6 +140,7 @@ pub enum Event {
     Snapshot(DocumentId, Arc<Vec<u8>>),
     OpenFailed(DocumentId, String),
     PasswordRequired(DocumentId, PathBuf, bool),
+    PagePasswordRequired(PagePasswordRequest, PathBuf, bool),
     ReviewLoaded(
         DocumentId,
         u64,
@@ -162,7 +171,8 @@ pub enum Event {
         text: Result<String, String>,
     },
     CopySaved(DocumentId, Result<PathBuf, String>),
-    ExportFinished(Result<crate::assembly::ExportResult, String>),
+    // A completed cancellation has no output file.
+    ExportFinished(Result<Option<crate::assembly::ExportResult>, String>),
     PrintFinished(Result<crate::platform::PrintOutcome, String>),
     Notice(String),
     Unavailable(String),
@@ -538,6 +548,7 @@ enum ReviewWork {
 enum ReviewData {
     Print(Box<print_jobs::Ready>),
     PageImage(Box<page_jobs::Image>),
+    PagePassword(Box<page_jobs::Password>),
     Exported(crate::assembly::StagedExport),
     Decrypted(Arc<Vec<u8>>),
     Inspected {
@@ -665,6 +676,7 @@ fn recovery_completed(
                 ReviewData::Cleaned(_)
                 | ReviewData::Decrypted(_)
                 | ReviewData::Exported(_)
+                | ReviewData::PagePassword(_)
                 | ReviewData::PageImage(_)
                 | ReviewData::Print(_),
             ) => {
@@ -859,6 +871,7 @@ fn review_completed<'a>(
         Ok(
             ReviewData::Decrypted(_)
             | ReviewData::Exported(_)
+            | ReviewData::PagePassword(_)
             | ReviewData::PageImage(_)
             | ReviewData::Print(_),
         ) => review_finished(
@@ -1041,14 +1054,14 @@ pub fn start() -> Worker {
                     for generation in cancelled {
                         let state = page_pending.remove(&generation).unwrap();
                         state.request.cancel();
-                        let _ = responses.send(Event::ExportFinished(Err("Page export cancelled: document was closed".into())));
+                        let _ = responses.send(Event::ExportFinished(Ok(None)));
                     }
                     let cancelled: Vec<_> = overlay_pending.iter()
                         .filter(|(_, state)| state.request.id == id).map(|(generation, _)| *generation).collect();
                     for generation in cancelled {
                         let state = overlay_pending.remove(&generation).unwrap();
                         state.request.cancel();
-                        let _ = responses.send(Event::ExportFinished(Err("Export cancelled: document was closed".into())));
+                        let _ = responses.send(Event::ExportFinished(Ok(None)));
                     }
                     let cancelled: Vec<_> = working_pending.iter()
                         .filter(|(_, state)| state.request.id == id).map(|(generation, _)| *generation).collect();
@@ -1087,6 +1100,11 @@ pub fn start() -> Worker {
                         selected_text(&document.pdf.pages().get(page as i32)?, bounds)
                     })().map_err(|error| format!("{error:#}"));
                     let _ = responses.send(Event::SelectedText { id, token, text: result });
+                }
+                Some(Command::PagePassword(target, password)) => {
+                    if let Ok(jobs) = &background {
+                        page_jobs::password_reply(&mut page_pending, jobs, &responses, target, password);
+                    }
                 }
                 Some(Command::ExportPages { id, operation, additional, destination }) => {
                     let result = background.as_mut().map_err(|error| anyhow::anyhow!("{error:#}"))

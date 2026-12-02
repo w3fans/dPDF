@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Report cancelled page exports accurately and preserve prior output.
+
+- Refuse page edits that would redirect a secondary PDF’s named link through the primary document’s catalog or discard XFA form data. Extend generated metadata and Poppler checks to compare retained values, page positions, and every untouched contract page.
+
+- Refuse page assembly that would discard catalog attachments or publish retained internal page links with unresolved targets, preserving sources and existing output; retain a generated compatibility corpus.
+
+- Record generated page-metadata loss cases independently of qpdf structural validity, including dangling page links and dropped attachments.
+
+- Prepare protected secondary page inputs through the owned helper, with immutable snapshots, masked retries, operation cancellation and a bounded additional-snapshot budget; retain generated lifecycle checks.
+
+- Retain an exact-main, generated reproduction of protected secondary PDF preparation for insert, replace and merge; password continuation remains in progress.
+
 ## 0.1.64 - 2026-12-03 - Development preview
 
 - Show a direct Place button in the Marks picker when there is one saved signature or stamp.
