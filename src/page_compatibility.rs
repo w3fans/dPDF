@@ -1,5 +1,6 @@
-//! Preserve catalog attachments, form calculations and retained internal page links.
+//! Preserve catalog attachments, form calculations, layers and retained internal page links.
 mod calculations;
+mod layers;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value, json};
@@ -35,6 +36,7 @@ pub(crate) struct PageMetadata {
     replacements: Vec<PageLinks>,
     replacement_labels: Vec<(usize, PageLabel)>,
     calculations: calculations::FormCalculations,
+    layers: layers::Layers,
 }
 
 struct PageLinks {
@@ -71,6 +73,16 @@ pub(crate) fn inspect_sources(
         }
         let document = inspect_metadata_cancellable(path, cancel)?;
         refuse_xfa(&document)?;
+        if used_sources.contains(&index) || (index == 0 && preserve_catalog) {
+            retained.layers.capture(
+                &document,
+                path,
+                plan,
+                index,
+                index == 0 && preserve_catalog,
+                cancel,
+            )?;
+        }
         retained.calculations.capture(
             &document,
             plan,
@@ -116,6 +128,29 @@ fn catalog(document: &Value) -> Result<&Value> {
     let catalog = &document["qpdf"][1][catalog_key(document)?]["value"];
     ensure!(catalog.is_object(), "Missing PDF catalog dictionary");
     Ok(catalog)
+}
+
+pub(crate) fn has_optional_content(document: &Value) -> Result<bool> {
+    Ok(!catalog(document)?["/OCProperties"].is_null())
+}
+
+pub(crate) fn verify_optional_content(
+    source: &Value,
+    output: &Value,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
+    layers::verify_preserved(source, output, cancel)
+}
+
+pub(crate) fn attach_layered_marks(
+    document: &Value,
+    input: &Path,
+    scratch: &Path,
+    original_pages: usize,
+    marked: &[usize],
+    cancel: Option<&AtomicBool>,
+) -> Result<Map<String, Value>> {
+    layers::attach_marks(document, input, scratch, original_pages, marked, cancel)
 }
 
 fn refuse_xfa(document: &Value) -> Result<()> {
@@ -598,6 +633,7 @@ impl PageMetadata {
         !self.replacements.is_empty()
             || !self.replacement_labels.is_empty()
             || self.calculations.is_present()
+            || self.layers.is_present()
     }
 
     fn visit_replacement_links<'a>(
@@ -705,7 +741,7 @@ impl PageMetadata {
     }
 
     pub(crate) fn restore(
-        &self,
+        &mut self,
         input: &Path,
         scratch: &Path,
         cancel: Option<&AtomicBool>,
@@ -717,12 +753,14 @@ impl PageMetadata {
         let mut changes = self.link_edits(&document, cancel)?;
         let expected_labels = self.restore_page_labels(&document, &mut changes, cancel)?;
         self.calculations.restore(&document, &mut changes, cancel)?;
+        self.layers.restore(&document, &mut changes, cancel)?;
         if !changes.is_empty() {
             crate::assembly::rewrite_metadata(
                 input,
                 scratch,
                 changes,
                 "Restore assembled PDF metadata",
+                "preserve",
                 cancel,
             )?;
         }
@@ -772,6 +810,7 @@ impl PageMetadata {
     ) -> Result<()> {
         validate(document, &self.attachments, plan, preserve_catalog, cancel)?;
         self.calculations.validate(document, cancel)?;
+        self.layers.validate(document, cancel)?;
         if let Some(expected) = expected_labels {
             ensure!(
                 page_labels(document, cancel)? == expected,
