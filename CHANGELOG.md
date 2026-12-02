@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve the PDF opening view when replacing pages and preserve navigation
+  when exporting visual marks.
+
 - Preserve PDF layer visibility and page coordinates when editing pages or adding
   visual marks. Refuse assembly when the selected layers cannot be preserved.
 
