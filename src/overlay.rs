@@ -315,7 +315,9 @@ impl PreparedExport {
             .open(staged.path())?
             .sync_all()?;
         crate::background_jobs::check_cancelled(cancel)?;
-        staged.with_pages(pages).publish()
+        // The stage already protects the source PDF. For GUI exports, the
+        // worker also checks all open PDFs before final publication.
+        staged.with_pages(pages).publish(&[])
     }
 }
 
