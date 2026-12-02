@@ -26,6 +26,7 @@ import validate_linux
 import trace_mark_metadata
 
 import check_minimum_rust
+import wait_windows_tag_validation
 
 
 def check_ci_step_keys(content):
@@ -50,6 +51,37 @@ def check_ci_step_keys(content):
 
 
 class Contracts(unittest.TestCase):
+    def test_installer_reuses_only_exact_tag_validation(self):
+        repo, tag, commit = 'owner/project', 'v0.2.0', 'a' * 40
+        run = dict(id=45, path=wait_windows_tag_validation.WORKFLOW, event='push',
+                   head_sha=commit, head_branch=tag, head_repository={'full_name': repo})
+        wrong_ref = dict(run, id=1, head_branch='main')
+        wrong_source = dict(run, id=2, head_sha='b' * 40)
+        wrong_event = dict(run, id=3, event='workflow_dispatch')
+        wrong_repo = dict(run, id=4, head_repository={'full_name': 'fork/project'})
+        wrong_workflow = dict(run, id=5, path='.github/workflows/ci.yml')
+        other = [wrong_ref, wrong_source, wrong_event, wrong_repo, wrong_workflow]
+        choose = wait_windows_tag_validation.select_run
+        self.assertIsNone(choose(other, repo, tag, commit))
+        self.assertEqual(choose(other + [run], repo, tag, commit), 45)
+        with self.assertRaisesRegex(ValueError, 'Multiple validation runs'):
+            choose([run, dict(run, id=46)], repo, tag, commit)
+
+    def test_installer_wait_cannot_qualify_failed_validation(self):
+        module = wait_windows_tag_validation
+        for conclusion in ('success', 'failure', 'cancelled'):
+            records = [json.dumps({'status': 'in_progress'}),
+                       json.dumps({'status': 'completed', 'conclusion': conclusion})]
+            with self.subTest(conclusion=conclusion), \
+                    patch.object(module.subprocess, 'check_output', side_effect=records) as get, \
+                    patch.object(module.time, 'sleep'):
+                if conclusion == 'success':
+                    module.wait_for_success('owner/project', 45)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, 'no installer build started'):
+                        module.wait_for_success('owner/project', 45)
+                self.assertEqual(get.call_count, 2)
+
     def test_runtime_download_refreshes_expired_asset_redirect(self):
         url = 'https://github.com/example/example/releases/download/v1/runtime.zip'
         fixture = io.BytesIO()

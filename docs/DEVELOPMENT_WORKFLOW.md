@@ -113,6 +113,14 @@ can still record intermediate work without a version change. Development patches
 remain two-digit `0.1.x`; the ceiling is `0.1.99`, and the existing controller
 refuses to cross into a stable milestone automatically.
 
+### Windows packaging on release tags
+
+The installer waits for the existing hosted Windows validation of the exact
+tag and commit. It packages the executable that passed validation from that
+run's cache and checks its SHA-256 against the validation report. MSI install,
+launch, and uninstall still run before release attachment. A failed validation,
+missing cache, or different executable stops packaging without a rebuild.
+
 ### Stable milestones
 
 `v0.2.0`, `v0.4.0` and `v0.6.0` are tagged only by the owner after every gate in
