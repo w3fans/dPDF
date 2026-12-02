@@ -4,6 +4,12 @@
 
 - Package the Windows executable that passed hosted validation for the exact release tag.
 
+## 0.1.63 - 2026-12-02 - Development preview
+
+- Close the saved signature and stamp picker with Escape.
+
+- Apply an edited stamp opacity when pressing Enter in the opacity field.
+
 ## 0.1.62 - 2026-12-02 - Development preview
 
 - Make Ctrl+wheel zoom work over blank page margins and between pages.
