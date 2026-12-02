@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a read-only spool measurement for a generated print job on an operator-selected Windows queue.
+
 ## 0.1.60 - 2026-12-02 - Development preview
 
 - Limit continuous-view rendering and resize-anchor searches to the relevant page bands.
