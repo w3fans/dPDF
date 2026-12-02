@@ -1,9 +1,8 @@
 name: Windows installer
 
-# Builds the per-user dPDF MSI and a portable zip for every release tag, tests the
-# MSI by installing, running and uninstalling it in an isolated runner profile, then
-# attaches both to the tag's development-preview release. Unsigned preview
-# builds: Windows SmartScreen may warn until code signing is configured.
+# Packages the accepted hosted binary on release tags, tests the MSI by
+# installing, running, and uninstalling it in an isolated profile, then
+# attaches the MSI and portable ZIP to the matching release.
 
 on:
   push:
@@ -28,9 +27,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tag-validation:
+    if: ${{ !github.event.repository.private && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run_id: ${{ steps.validation.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/wait_windows_tag_validation.py
+
   build:
-    if: ${{ !github.event.repository.private }}
+    needs: tag-validation
+    if: ${{ !cancelled() && !github.event.repository.private && (needs.tag-validation.result == 'success' || (needs.tag-validation.result == 'skipped' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')))) }}
     runs-on: windows-latest
+    env:
+      NATIVE_RUN_ID: ${{ inputs.native_run_id || needs.tag-validation.outputs.run_id }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -65,30 +85,30 @@ jobs:
           "commit=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
       - name: Restore exact validated native target
         id: native-cache
-        if: inputs.native_run_id != ''
+        if: env.NATIVE_RUN_ID != ''
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: ${{ runner.temp }}/dpdf-msvc-target
           key: dpdf-msvc-v1-${{ hashFiles('source/Cargo.lock') }}-${{ steps.version.outputs.commit }}
       - name: Recover passed exact-source native build without compilation
-        if: inputs.native_run_id != ''
+        if: env.NATIVE_RUN_ID != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          NATIVE_RUN_ID: ${{ inputs.native_run_id }}
+          VALIDATION_REF: ${{ needs.tag-validation.outputs.run_id && github.ref_name || 'main' }}
           CACHE_HIT: ${{ steps.native-cache.outputs.cache-hit }}
         run: |
           if ($env:NATIVE_RUN_ID -notmatch '^[0-9]+$' -or $env:CACHE_HIT -ne 'true') { throw 'PENDING: exact native cache/run required; no rebuild' }
           $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:NATIVE_RUN_ID" | ConvertFrom-Json
           $commit = git rev-parse HEAD
-          if ($LASTEXITCODE -ne 0 -or $run.head_sha -ne $commit -or $run.conclusion -ne 'success' -or $run.path -ne '.github/workflows/windows-validation.yml' -or $run.head_branch -ne 'main' -or $run.event -ne 'push') { throw 'Unapproved or incomplete native source/run' }
+          if ($LASTEXITCODE -ne 0 -or $run.head_sha -ne $commit -or $run.conclusion -ne 'success' -or $run.path -ne '.github/workflows/windows-validation.yml' -or $run.head_branch -ne $env:VALIDATION_REF -or $run.event -ne 'push' -or $run.head_repository.full_name -ne $env:GITHUB_REPOSITORY) { throw 'Unapproved or incomplete native source/run' }
           $report = Join-Path $env:RUNNER_TEMP 'recovered-native-report'
           gh run download $env:NATIVE_RUN_ID --repo $env:GITHUB_REPOSITORY --name "windows-hosted-$env:NATIVE_RUN_ID-$($run.run_attempt)" --dir $report
           if ($LASTEXITCODE -ne 0) { throw 'Native report download failed' }
           python ../harness/scripts/ci/build_windows.py --source . --output "$env:RUNNER_TEMP/dpdf-native-build" --reuse-report "$report/report.json" --reuse-target "$env:RUNNER_TEMP/dpdf-msvc-target"
           if ($LASTEXITCODE -ne 0) { throw 'Exact validated artifact recovery failed; no rebuild' }
       - name: Build optimized executable
-        if: inputs.native_run_id == ''
+        if: env.NATIVE_RUN_ID == '' && needs.tag-validation.result == 'skipped'
         shell: pwsh
         run: |
           python ../harness/scripts/ci/build_windows.py --source . --output "$env:RUNNER_TEMP/dpdf-native-build"
