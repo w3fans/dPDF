@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Preserve internal links, bookmarks and logical page labels when replacing a
+  page with a PDF or a scan. Refuse removal when it would leave a live link
+  without a target.
+
 - Preserve primary catalog associated files and refuse page edits that would
   discard them.
 
