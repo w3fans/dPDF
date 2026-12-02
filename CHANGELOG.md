@@ -12,6 +12,10 @@
 
 - Provide public dPDF engineering contracts, regression verification and original portable PDF fixtures.
 
+## 0.1.60 - 2026-12-02 - Development preview
+
+- Limit continuous-view rendering and resize-anchor searches to the relevant page bands.
+
 - Exercise the registered release controller and its project policy in temporary integration fixtures.
 
 - Record the verified preview packages, desktop results and remaining reader acceptance gates.
