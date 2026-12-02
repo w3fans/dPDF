@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve calculation actions and order when assembling pages from editable PDF
+  forms. Refuse edits that would discard a required calculation field.
+
 - Preserve internal links, bookmarks and logical page labels when replacing a
   page with a PDF or a scan. Refuse removal when it would leave a live link
   without a target.
