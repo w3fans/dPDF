@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve primary catalog associated files and refuse page edits that would
+  discard them.
+
 - Report cancelled page exports accurately and preserve prior output.
 
 - Refuse page edits that would redirect a secondary PDF’s named link through the primary document’s catalog or discard XFA form data. Extend generated metadata and Poppler checks to compare retained values, page positions, and every untouched contract page.
