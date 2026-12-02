@@ -220,9 +220,12 @@ pub(super) fn password_reply(
     }
     let matches = state.request.matches(ticket);
     let mut state = pending.remove(&target.generation).unwrap();
+    let Some(password) = password.filter(|_| matches) else {
+        state.request.cancel();
+        let _ = responses.send(Event::ExportFinished(Ok(None)));
+        return;
+    };
     let result = (|| -> Result<()> {
-        ensure!(matches, "Page export cancelled before password reply");
-        let password = password.context("Page export cancelled at protected input")?;
         crate::encrypted::validate_password(&password)?;
         let (ticket, prompt) = state.waiting.take().unwrap();
         let mut work = prompt.work;
@@ -259,9 +262,7 @@ pub(super) fn completed(
         return;
     };
     if !state.request.matches(&completion.ticket) {
-        let _ = responses.send(Event::ExportFinished(Err(
-            "Page export cancelled before publication".into(),
-        )));
+        let _ = responses.send(Event::ExportFinished(Ok(None)));
         return;
     }
     let result = (|| -> Result<Option<crate::assembly::ExportResult>> {
@@ -302,7 +303,8 @@ pub(super) fn completed(
                     state.request.claim_publication(&completion.ticket),
                     "Export cancelled before publication"
                 );
-                Ok(Some(staged.publish()?))
+                let open_sources: Vec<_> = documents.values().map(|d| d.path.as_path()).collect();
+                Ok(Some(staged.publish(&open_sources)?))
             }
             Err(message) => bail!(message),
             _ => bail!("Unexpected page preparation result"),
@@ -312,9 +314,7 @@ pub(super) fn completed(
         Ok(None) => {}
         result => {
             let _ = responses.send(Event::ExportFinished(
-                result
-                    .and_then(|value| value.context("Missing page export result"))
-                    .map_err(|error| format!("{error:#}")),
+                result.map_err(|error| format!("{error:#}")),
             ));
         }
     }
