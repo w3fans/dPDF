@@ -14,6 +14,10 @@
 
 - Retain an exact-main, generated reproduction of protected secondary PDF preparation for insert, replace and merge; password continuation remains in progress.
 
+- Exercise the registered release controller and its project policy in temporary integration fixtures.
+
+- Record the verified preview packages, desktop results and remaining reader acceptance gates.
+
 ## 0.1.59 - 2026-12-01 - Development preview
 
 - Keep long revision labels from feeding back into the reader window layout.
