@@ -109,6 +109,7 @@ struct Tab {
     recovery: RecoveryState,
     marks: crate::placement_ui::Drafts,
     info: DocumentInfo,
+    saved_copy: Option<PathBuf>,
     raw_sizes: Vec<PageSize>,
     units_ready: bool,
     units_error: Option<String>,
@@ -1012,7 +1013,7 @@ impl Application {
                 .try_send(Request::Save {
                     id: tab.info.id,
                     generation: tab.draft_generation(),
-                    draft,
+                    draft: Box::new(draft),
                     supersedes: tab.recovery.supersedes.clone(),
                 })
                 .is_ok()
@@ -1021,6 +1022,24 @@ impl Application {
             }
         }
     }
+    fn show_mark_studio(&mut self, ui: &Workspace, quick: bool) {
+        if self.mark_studio.is_none() {
+            match crate::mark_studio::StudioSession::new(ui.get_dark()) {
+                Ok(session) => self.mark_studio = Some(session),
+                Err(error) => {
+                    ui.set_status(format!("Cannot open mark studio: {error:#}").into());
+                    return;
+                }
+            }
+        }
+        if let Some(session) = &self.mark_studio {
+            session.set_document(self.tabs.get(self.active).map(|t| t.info.id));
+            if let Err(error) = session.show(ui.get_dark(), quick) {
+                ui.set_status(format!("Cannot show mark studio: {error:#}").into());
+            }
+        }
+    }
+
     fn request_native_print(&mut self, ui: &Workspace, use_range: bool) {
         if !ui.get_native_printing() {
             ui.set_print_visible(!self.tabs.is_empty());
@@ -1319,6 +1338,7 @@ impl Application {
         self.active = index;
         let tab = &self.tabs[index];
         ui.set_document_title(tab.info.path.to_string_lossy().as_ref().into());
+        ui.set_share_use_copy(tab.saved_copy.is_some());
         ui.set_query(tab.query.as_str().into());
         ui.set_search_label(
             if tab.hits.is_empty() {
@@ -1780,10 +1800,12 @@ impl Application {
             return;
         };
         let mut markers = Vec::new();
+        let offset = ui.get_scroll_y();
+        let height = ui.get_viewport_height();
         for placement in layout
-            .pages
+            .viewport_candidates(offset, height)
             .iter()
-            .filter(|p| p.near_viewport(ui.get_scroll_y(), ui.get_viewport_height()))
+            .filter(|page| page.near_viewport(offset, height))
         {
             for (index, hit) in tab
                 .hits
@@ -1911,9 +1933,13 @@ impl Application {
     }
 
     fn share_controls(&self, ui: &Workspace) {
-        ui.set_share_ready(
-            self.pending_mark.is_none()
-                && self.tabs.get(self.active).is_some_and(|tab| !tab.unsaved()),
+        let tab = self.tabs.get(self.active);
+        ui.set_share_ready(self.pending_mark.is_none() && tab.is_some_and(|tab| !tab.unsaved()));
+        ui.set_share_copy_path(
+            tab.and_then(|tab| tab.saved_copy.as_deref())
+                .map_or_else(Default::default, |path| {
+                    path.to_string_lossy().as_ref().into()
+                }),
         );
     }
 
@@ -1930,9 +1956,18 @@ impl Application {
             );
             return;
         }
+        let path = if ui.get_share_use_copy() {
+            let Some(copy) = &tab.saved_copy else {
+                ui.set_status("Save a copy before sharing it".into());
+                return;
+            };
+            copy
+        } else {
+            &tab.info.path
+        };
         if action == 1 {
             let result = (|| -> anyhow::Result<()> {
-                let path = platform::saved_file_path(&tab.info.path)?;
+                let path = platform::saved_file_path(path)?;
                 if self.clipboard.is_none() {
                     self.clipboard = Some(arboard::Clipboard::new()?);
                 }
@@ -1944,7 +1979,7 @@ impl Application {
                 Err(error) => format!("Cannot copy saved file path: {error:#}").into(),
             });
         } else if action == 0 {
-            let path = tab.info.path.clone();
+            let path = path.clone();
             let weak = ui.as_weak();
             ui.set_share_busy(true);
             std::thread::spawn(move || {
@@ -2094,21 +2129,26 @@ impl Application {
         let height = ui.get_viewport_height();
         tab.view.scroll_y = offset;
         tab.view.scroll_x = ui.get_scroll_x();
-        if tab.view.mode == ViewMode::Continuous
-            && let Some(page) = layout
+        if tab.view.mode == ViewMode::Continuous {
+            let cutoff = -offset + 20.0;
+            let index = layout
                 .pages
-                .iter()
-                .find(|p| p.y + p.height > -offset + 20.0)
-        {
-            tab.view.page = page.page;
+                .partition_point(|page| page.y + page.height <= cutoff);
+            if let Some(page) = layout
+                .pages
+                .get(index)
+                .filter(|page| page.y + page.height > cutoff)
+            {
+                tab.view.page = page.page;
+            }
         }
         let id = tab.info.id;
         let rotation = tab.view.rotation;
         let scale = ui.window().scale_factor();
-        let visible: Vec<_> = layout
-            .pages
+        let candidates = layout.viewport_candidates(offset, height);
+        let visible: Vec<_> = candidates
             .iter()
-            .filter(|p| p.near_viewport(offset, height))
+            .filter(|page| page.near_viewport(offset, height))
             .collect();
         let window: Vec<_> = visible.iter().map(|p| p.page).collect();
         if self.render_window != window {
@@ -2158,7 +2198,7 @@ impl Application {
             }
         }
         let detail_plan = crate::raster_tiles::plan(
-            &layout.pages,
+            candidates,
             (-ui.get_scroll_x(), -offset, ui.get_viewport_width(), height),
             scale,
         );
@@ -2373,6 +2413,7 @@ impl Application {
                                 if let Some(review) = &mut tab.review
                                     && review.dirty
                                 {
+                                    review.model.reserve_source_remark_ids(&model);
                                     review.baseline = model;
                                     review.present = present;
                                 } else {
@@ -2521,6 +2562,7 @@ impl Application {
                         review_error: None,
                         recovery: recovery_state,
                         marks,
+                        saved_copy: None,
                         raw_sizes,
                         units_ready,
                         units_error: None,
@@ -2696,6 +2738,19 @@ impl Application {
                         }
                     }
                 }
+                Event::CopySaved(id, result) => match result {
+                    Ok(path) => {
+                        ui.set_status(format!("Saved unchanged PDF to {}", path.display()).into());
+                        if let Some(index) = self.tabs.iter().position(|tab| tab.info.id == id) {
+                            self.tabs[index].saved_copy = Some(path);
+                            if index == self.active {
+                                ui.set_share_use_copy(true);
+                                self.share_controls(ui);
+                            }
+                        }
+                    }
+                    Err(error) => ui.set_status(format!("Save failed: {error}").into()),
+                },
                 Event::ExportFinished(result) => {
                     let first = self.passwords.front().map(|p| p.0);
                     self.passwords
@@ -2707,7 +2762,7 @@ impl Application {
                     self.export_pending = false;
                     ui.set_export_busy(false);
                     match result {
-                        Ok(result) => {
+                        Ok(Some(result)) => {
                             if let Some((id, generation, view, clean)) = mark_export {
                                 self.reopen_view = Some((result.path.clone(), view));
                                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.info.id == id)
@@ -2737,6 +2792,7 @@ impl Application {
                             );
                             self.open(ui, result.path);
                         }
+                        Ok(None) => ui.set_status("Page export cancelled".into()),
                         Err(message) => {
                             ui.set_status(format!("Page export failed: {message}").into())
                         }
@@ -3512,21 +3568,10 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         }
     });
     callback!(on_open_mark_studio, |state, window| {
-        if state.mark_studio.is_none() {
-            match crate::mark_studio::StudioSession::new(window.get_dark()) {
-                Ok(session) => state.mark_studio = Some(session),
-                Err(error) => {
-                    window.set_status(format!("Cannot open mark studio: {error:#}").into());
-                    return;
-                }
-            }
-        }
-        if let Some(session) = &state.mark_studio {
-            session.set_document(state.tabs.get(state.active).map(|t| t.info.id));
-            if let Err(error) = session.show(window.get_dark()) {
-                window.set_status(format!("Cannot show mark studio: {error:#}").into());
-            }
-        }
+        state.show_mark_studio(&window, false);
+    });
+    callback!(on_open_mark_picker, |state, window| {
+        state.show_mark_studio(&window, true);
     });
     callback!(on_open, |state, window| {
         if let Some(paths) = rfd::FileDialog::new()
