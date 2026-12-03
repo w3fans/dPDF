@@ -1990,8 +1990,8 @@ impl Application {
             bounds,
         });
         self.refresh_selection(ui);
-        if complete {
-            self.command(
+        if complete
+            && !self.command(
                 ui,
                 Command::SelectText {
                     id,
@@ -1999,7 +1999,9 @@ impl Application {
                     token: self.selection_token,
                     bounds,
                 },
-            );
+            )
+        {
+            self.clear_selection(ui);
         }
     }
 

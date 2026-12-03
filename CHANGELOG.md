@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Clear the text selection when a busy reader cannot start extraction.
+
 - Keep tab closing responsive when local recovery is busy.
 
 - Report when the recovery worker cannot accept a restore or delete request.
