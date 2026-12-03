@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep Ctrl+A focused on selecting page text while a mark or review tool is armed.
 - Keep the reader responsive when the preferences path is a special file.
 - Report errors opening the mark library instead of showing an empty list.
 - Reject non-regular mark inputs and bound reads of cleanup settings.
