@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Stop planning oversized page merges as soon as the output would exceed 100,000 pages.
+
 - Replay selected portable Windows checks with a separate diagnostic report.
 
 - Package the Windows executable that passed hosted tag validation without compiling it again.
