@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve additional mark-library metadata when updating size or last-used time.
+
 - Check that native Windows print output respects review revision filters and clean copies.
 
 - Stop planning oversized page merges as soon as the output would exceed 100,000 pages.
