@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.68 - 2026-12-04 - Development preview
+
 - Keep mark sizes exact when placing or moving them and accept valid edges in rotated views.
 - Report an invalid recovery storage path when deleting local drafts.
 - Show or hide remarks without applying unfinished edits to the revision filter.
