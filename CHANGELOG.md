@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.67 - 2026-12-04 - Development preview
+
 - Keep Ctrl+A focused on selecting page text while a mark or review tool is armed.
 - Keep the reader responsive when the preferences path is a special file.
 - Report errors opening the mark library instead of showing an empty list.
