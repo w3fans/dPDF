@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.70 - 2026-12-04 - Development preview
+
 - Protect mark cleanup settings when exporting cleaned images from the command line.
 
 - Use valid proportional default dimensions when a tall stamp or signature is opened in the mark studio.
