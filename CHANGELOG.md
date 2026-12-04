@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.69 - 2026-12-04 - Development preview
+
 - Keep selected remark text separate from new remark placement.
 - Reject benchmark report paths that identify a measured executable or PDFium library.
 - Reopen reviews when another PDF editor stores review metadata indirectly or clears page annotations.
