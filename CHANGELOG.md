@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.65 - 2026-12-04 - Development preview
+
 - Preserve the active document's selection and draft input when closing another tab.
 - Start page, signature, stamp and review copy dialogs in the source PDF folder.
 - Reveal the requested page when jumping within a document with mixed page widths in Continuous view.
