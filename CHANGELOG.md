@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve a review when a new revision or edited remark would exceed its metadata limit.
+
 - Skip existing labels when automatically naming a new review revision.
 
 ## 0.1.70 - 2026-12-04 - Development preview
