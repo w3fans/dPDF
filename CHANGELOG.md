@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.66 - 2026-12-04 - Development preview
+
 - Keep long native print jobs from exceeding the reader's print receipt limit.
 
 - Look up page positions directly when drawing review remarks, marks, and text selection.
