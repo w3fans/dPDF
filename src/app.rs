@@ -311,7 +311,7 @@ impl Application {
                 .iter()
                 .filter(|r| review.model.is_visible(r))
             {
-                if let Some(page) = layout.pages.iter().find(|p| p.page == remark.page)
+                if let Some(page) = layout.placement(remark.page)
                     && page.near_viewport(ui.get_scroll_y(), ui.get_viewport_height())
                 {
                     let b = remark.bounds.rotated(tab.view.rotation);
@@ -1846,12 +1846,7 @@ impl Application {
             if tab.info.id != selection.document {
                 return None;
             }
-            let placement = self
-                .layout
-                .as_ref()?
-                .pages
-                .iter()
-                .find(|p| p.page == selection.page)?;
+            let placement = self.layout.as_ref()?.placement(selection.page)?;
             let rect = selection.bounds.rotated(tab.view.rotation);
             Some(SearchMarker {
                 px: placement.x + rect.x * placement.width,
@@ -2041,7 +2036,7 @@ impl Application {
         self.go_to(ui, hit.page);
         if let Some(rect) = hit.bounds.first()
             && let Some(layout) = &self.layout
-            && let Some(placement) = layout.pages.iter().find(|p| p.page == hit.page)
+            && let Some(placement) = layout.placement(hit.page)
         {
             let rect = rect.rotated(self.tabs[self.active].view.rotation);
             let y = placement.y + (rect.y + rect.height / 2.0) * placement.height;
@@ -2068,7 +2063,7 @@ impl Application {
         ) else {
             return;
         };
-        let Some(page) = layout.pages.iter().find(|p| p.page == anchor.page) else {
+        let Some(page) = layout.placement(anchor.page) else {
             return;
         };
         self.zoom_around(
@@ -2096,7 +2091,7 @@ impl Application {
         self.tabs[self.active].view.zoom = Zoom::Scale((layout.scale * factor).clamp(0.1, 6.0));
         self.relayout(ui, false);
         if let Some(layout) = &self.layout
-            && let Some(placement) = layout.pages.iter().find(|p| p.page == page)
+            && let Some(placement) = layout.placement(page)
         {
             ui.set_scroll_x(anchored_scroll(
                 old_x,
@@ -3054,7 +3049,7 @@ impl Application {
         let mut tiles = Vec::new();
         if let (Some(tab), Some(layout)) = (self.tabs.get(self.active), &self.layout) {
             for (index, mark) in tab.marks.items.iter().enumerate() {
-                let Some(page) = layout.pages.iter().find(|p| p.page == mark.placement.page) else {
+                let Some(page) = layout.placement(mark.placement.page) else {
                     continue;
                 };
                 if !page.near_viewport(ui.get_scroll_y(), ui.get_viewport_height()) {
@@ -3255,7 +3250,7 @@ impl Application {
         let Some(mark) = tab.marks.selected.and_then(|i| tab.marks.items.get(i)) else {
             return;
         };
-        let Some(page) = layout.pages.iter().find(|p| p.page == mark.placement.page) else {
+        let Some(page) = layout.placement(mark.placement.page) else {
             return;
         };
         let size = tab.info.pages[page.page];

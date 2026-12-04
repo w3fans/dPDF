@@ -220,6 +220,13 @@ pub struct ViewportAnchor {
 }
 
 impl Layout {
+    pub fn placement(&self, page: usize) -> Option<&PagePlacement> {
+        // Layouts contain a consecutive range of document pages. In single
+        // and facing modes, that range can start after page zero.
+        let index = page.checked_sub(self.pages.first()?.page)?;
+        self.pages.get(index)
+    }
+
     pub fn scroll_for_page_jump(&self, view: &ViewState, width: f32) -> (f32, f32) {
         match view.mode {
             ViewMode::Continuous => self.pages.get(view.page).map_or((0.0, 0.0), |page| {
@@ -317,7 +324,7 @@ impl Layout {
         anchor: ViewportAnchor,
         viewport: (f32, f32),
     ) -> Option<(f32, f32)> {
-        let page = self.pages.iter().find(|p| p.page == anchor.page)?;
+        let page = self.placement(anchor.page)?;
         let x = anchor.screen_fraction.0 * viewport.0 - page.x - anchor.page_point.0 * page.width;
         let y = anchor.screen_fraction.1 * viewport.1 - page.y - anchor.page_point.1 * page.height;
         Some((
@@ -439,6 +446,43 @@ mod tests {
         assert_eq!(search_hit_range(&hits, 4999), 9996..10_000);
         assert_eq!(search_hit_range(&hits, usize::MAX), 10_000..10_000);
         assert_eq!(search_hit_range(&[], 3), 0..0);
+    }
+
+    #[test]
+    fn placement_looks_up_document_pages_in_each_layout_mode() {
+        let sizes = vec![
+            PageSize {
+                width: 612.0,
+                height: 792.0,
+            };
+            1_001
+        ];
+        let mut view = ViewState {
+            page: 997,
+            mode: ViewMode::Single,
+            ..Default::default()
+        };
+        assert!(page_layout(&[], &view, 800.0, 600.0).placement(0).is_none());
+        for (mode, first, last) in [
+            (ViewMode::Single, 997, 997),
+            (ViewMode::Facing, 996, 997),
+            (ViewMode::Continuous, 0, 1_000),
+        ] {
+            view.mode = mode;
+            let layout = page_layout(&sizes, &view, 800.0, 600.0);
+            for page in 0..=sizes.len() {
+                assert_eq!(
+                    layout.placement(page).map(|placement| placement.page),
+                    (first..=last).contains(&page).then_some(page)
+                );
+            }
+        }
+        view.page = 1_000;
+        view.mode = ViewMode::Facing;
+        let layout = page_layout(&sizes, &view, 800.0, 600.0);
+        assert_eq!(layout.placement(1_000).unwrap().page, 1_000);
+        assert!(layout.placement(999).is_none());
+        assert!(layout.placement(1_001).is_none());
     }
 
     #[test]

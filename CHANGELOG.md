@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Look up page positions directly when drawing review remarks, marks, and text selection.
+
 - Look up Find highlights by visible page when scrolling through large search result sets.
 
 - Limit single-page and facing-page layout work to the displayed pages in long PDFs.
