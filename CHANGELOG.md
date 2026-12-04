@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep long native print jobs from exceeding the reader's print receipt limit.
+
 - Look up page positions directly when drawing review remarks, marks, and text selection.
 
 - Look up Find highlights by visible page when scrolling through large search result sets.
