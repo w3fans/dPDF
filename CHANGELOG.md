@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Look up Find highlights by visible page when scrolling through large search result sets.
+
 - Limit single-page and facing-page layout work to the displayed pages in long PDFs.
 
 ## 0.1.65 - 2026-12-04 - Development preview
