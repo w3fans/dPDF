@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "source_commit": "8a532cf3a44c320878c1554ec26ba8c34f9941b1",
+  "source_ref": "v0.1.69",
+  "lane": "hosted",
+  "status": "QUEUED",
+  "checks": [],
+  "run_attempt": "1",
+  "reported_at": "2026-12-04T10:24:38.332067+00:00",
+  "run_url": "https://github.com/w3fans/dPDF/actions/runs/47315610265"
+}
