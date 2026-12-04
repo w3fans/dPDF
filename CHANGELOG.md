@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show or hide remarks without applying unfinished edits to the revision filter.
+
 ## 0.1.67 - 2026-12-04 - Development preview
 
 - Keep Ctrl+A focused on selecting page text while a mark or review tool is armed.

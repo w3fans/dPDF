@@ -449,7 +449,6 @@ impl Application {
                 review.model.schema_version = 2;
             }
             review.model.filter = filter;
-            review.model.visible = ui.get_remarks_on();
             Ok(())
         })();
         if let Err(error) = result {
@@ -458,6 +457,22 @@ impl Application {
             return;
         }
         self.review_changed(ui, false);
+    }
+    fn show_remarks(&mut self, ui: &Workspace, visible: bool) {
+        let Some(review) = self
+            .tabs
+            .get_mut(self.active)
+            .and_then(|tab| tab.review.as_mut())
+        else {
+            return;
+        };
+        review.model.visible = visible;
+        let draft_filter = matches!(review.model.filter, crate::review::Filter::Selected(_))
+            .then(|| ui.get_revision_filter_ids());
+        self.review_changed(ui, false);
+        if let Some(draft_filter) = draft_filter {
+            ui.set_revision_filter_ids(draft_filter);
+        }
     }
     fn add_remark(&mut self, ui: &Workspace, page: usize, start: (f32, f32), end: (f32, f32)) {
         let Some(tab) = self.tabs.get_mut(self.active) else {
@@ -3635,6 +3650,9 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
     });
     callback!(on_filter_reviews, |state, window, index| {
         state.filter_reviews(&window, index);
+    });
+    callback!(on_show_remarks, |state, window, visible| {
+        state.show_remarks(&window, visible);
     });
     callback!(on_select_remark, |state, window, index, remove| {
         state.select_remark(&window, index.max(0) as usize, remove);
