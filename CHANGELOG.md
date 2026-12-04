@@ -12,6 +12,71 @@
 
 - Provide public dPDF engineering contracts, regression verification and original portable PDF fixtures.
 
+- Keep selected remark text separate from new remark placement.
+- Reject benchmark report paths that identify a measured executable or PDFium library.
+- Reopen reviews when another PDF editor stores review metadata indirectly or clears page annotations.
+- Stop offering a recovery checkpoint after opening its draft in a tab.
+
+## 0.1.68 - 2026-12-04 - Development preview
+
+- Keep mark sizes exact when placing or moving them and accept valid edges in rotated views.
+- Report an invalid recovery storage path when deleting local drafts.
+- Show or hide remarks without applying unfinished edits to the revision filter.
+
+## 0.1.67 - 2026-12-04 - Development preview
+
+- Keep Ctrl+A focused on selecting page text while a mark or review tool is armed.
+- Keep the reader responsive when the preferences path is a special file.
+- Report errors opening the mark library instead of showing an empty list.
+- Reject non-regular mark inputs and bound reads of cleanup settings.
+- Enforce the preferences file size limit during reading.
+- Reject non-regular PDF input paths before they can block the reader.
+- Retry queued PDF opens in order when the reader worker is busy.
+
+## 0.1.66 - 2026-12-04 - Development preview
+
+- Keep long native print jobs from exceeding the reader's print receipt limit.
+
+- Look up page positions directly when drawing review remarks, marks, and text selection.
+
+- Look up Find highlights by visible page when scrolling through large search result sets.
+
+- Limit single-page and facing-page layout work to the displayed pages in long PDFs.
+
+## 0.1.65 - 2026-12-04 - Development preview
+
+- Preserve the active document's selection and draft input when closing another tab.
+- Start page, signature, stamp and review copy dialogs in the source PDF folder.
+- Reveal the requested page when jumping within a document with mixed page widths in Continuous view.
+- Update thumbnails directly in normal page order and request them in sidebar order.
+- Skip broken bookmarks that target pages outside the open PDF.
+
+## 0.1.64 - 2026-12-03 - Development preview
+
+- Show a direct Place button in the Marks picker when there is one saved signature or stamp.
+
+- Keep Find closed when no PDF is open and Ctrl+F or F3 is pressed.
+
+## 0.1.63 - 2026-12-02 - Development preview
+
+- Close the saved signature and stamp picker with Escape.
+
+- Apply an edited stamp opacity when pressing Enter in the opacity field.
+
+## 0.1.62 - 2026-12-02 - Development preview
+
+- Make Ctrl+wheel zoom work over blank page margins and between pages.
+
+- Keep the current reading position when changing fit modes.
+
+- Cancel unfinished searches when Find closes so the reader stays on the current page.
+
+## 0.1.61 - 2026-12-02 - Development preview
+
+- Draw visible pages before prefetching adjacent pages when navigating or scrolling.
+
+- Bring the requested right-hand page into view when jumping in a zoomed two-page spread.
+
 ## 0.1.60 - 2026-12-02 - Development preview
 
 - Limit continuous-view rendering and resize-anchor searches to the relevant page bands.

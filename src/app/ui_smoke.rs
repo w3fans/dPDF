@@ -351,12 +351,26 @@ impl SmokeCheck {
                     let path = app.tabs[0].info.path.clone();
                     self.tab_reopen = Some(path.clone());
                     let directory = tempfile::tempdir()?;
-                    for index in 1..12 {
-                        let copy = directory
-                            .path()
-                            .join(format!("Tab {} — fixture.pdf", index + 1));
-                        std::fs::copy(&path, &copy)?;
-                        app.open(ui, copy);
+                    let paths = (1..12)
+                        .map(|index| {
+                            let copy = directory
+                                .path()
+                                .join(format!("Tab {} — fixture.pdf", index + 1));
+                            std::fs::copy(&path, &copy)?;
+                            Ok(copy)
+                        })
+                        .collect::<std::io::Result<Vec<_>>>()?;
+                    // Force Full without a timing race, then let the next tick retry
+                    // the original batch through the real PDF worker channel.
+                    let (blocked, _reader) = std::sync::mpsc::sync_channel(0);
+                    let worker = std::mem::replace(&mut app.worker.commands, blocked);
+                    for copy in &paths {
+                        app.open(ui, copy.clone());
+                    }
+                    app.open(ui, paths[0].clone());
+                    app.worker.commands = worker;
+                    if app.opening.len() != paths.len() || !ui.get_busy() {
+                        anyhow::bail!("A busy reader dropped or duplicated an open request");
                     }
                     self.second_document = Some(directory);
                     self.stage = 1;
@@ -367,6 +381,14 @@ impl SmokeCheck {
                     self.stage = 2;
                 }
                 2 => {
+                    for (index, tab) in app.tabs.iter().enumerate().skip(1) {
+                        let expected = format!("Tab {} — fixture.pdf", index + 1);
+                        if tab.info.path.file_name().and_then(|name| name.to_str())
+                            != Some(expected.as_str())
+                        {
+                            anyhow::bail!("Queued open requests lost their order");
+                        }
+                    }
                     if app.active != 11 {
                         anyhow::bail!("Newly opened document was not selected");
                     }
@@ -500,8 +522,23 @@ impl SmokeCheck {
                 }
                 8 if ui.get_tab_strip_width() < self.tab_previous_width - 10.0 => {
                     visible(app)?;
+                    let active = &app.tabs[app.active];
+                    let (id, page) = (active.info.id, active.view.page);
+                    app.select_text(ui, page, (0.1, 0.1), (0.4, 0.2), false);
+                    ui.set_revision_name("Uncommitted revision label".into());
+                    ui.set_review_text("Uncommitted review text".into());
+                    let generation = app.generation;
                     while app.tabs.len() > 3 {
                         app.close(ui, 0);
+                    }
+                    if app.generation != generation
+                        || app.selection.as_ref().map(|selection| selection.document) != Some(id)
+                        || ui.get_revision_name() != "Uncommitted revision label"
+                        || ui.get_review_text() != "Uncommitted review text"
+                    {
+                        anyhow::bail!(
+                            "Closing a background tab reset the active document view or draft input"
+                        );
                     }
                     self.stage = 9;
                 }
@@ -522,10 +559,24 @@ impl SmokeCheck {
                     if ui.get_tab_strip_x().abs() > 0.5 {
                         anyhow::bail!("Closing every tab retained a scroll offset");
                     }
-                    app.open(ui, self.tab_reopen.as_ref().unwrap().clone());
+                    self.pending_key = Some((true, "f".into()));
                     self.stage = 11;
                 }
-                11 if app.tabs.len() == 1 && ready => {
+                11 => {
+                    if ui.get_search_visible() {
+                        anyhow::bail!("Ctrl+F opened Find without a document");
+                    }
+                    self.pending_key = Some((false, slint::platform::Key::F3.into()));
+                    self.stage = 12;
+                }
+                12 => {
+                    if ui.get_search_visible() {
+                        anyhow::bail!("F3 opened Find without a document");
+                    }
+                    app.open(ui, self.tab_reopen.as_ref().unwrap().clone());
+                    self.stage = 13;
+                }
+                13 if app.tabs.len() == 1 && ready => {
                     visible(app)?;
                     if app.active != 0 || ui.get_tab_strip_x().abs() > 0.5 {
                         anyhow::bail!("Reopening a document inherited a stale tab position");
@@ -534,7 +585,7 @@ impl SmokeCheck {
                         "tabs: resizing, active/background closure and empty-to-reopen preserve tab visibility and identity"
                     );
                     let _ = slint::quit_event_loop();
-                    self.stage = 12;
+                    self.stage = 14;
                 }
                 _ => {}
             }
@@ -815,8 +866,7 @@ impl SmokeCheck {
                     self.stage = 4;
                 }
                 4 if app.tabs[app.active].marks.items.len() == 1 => {
-                    ui.set_remarks_on(false);
-                    app.filter_reviews(ui, 0);
+                    app.show_remarks(ui, false);
                     let detail = ui.get_status_detail();
                     if !detail.starts_with("Page ")
                         || !detail.contains("  ·  Remarks off · Revision 3")
@@ -828,8 +878,11 @@ impl SmokeCheck {
                     {
                         anyhow::bail!("Remarks toggle affected signature placement");
                     }
-                    ui.set_remarks_on(true);
                     app.filter_reviews(ui, 1);
+                    if ui.get_remarks_on() || ui.get_review_tiles().row_count() != 0 {
+                        anyhow::bail!("Changing the revision filter revealed hidden remarks");
+                    }
+                    app.show_remarks(ui, true);
                     if ui.get_review_tiles().row_count() != 1 {
                         anyhow::bail!("Current revision filter did not select Revision 3");
                     }
@@ -845,8 +898,7 @@ impl SmokeCheck {
                             "Revision selection did not synchronize controls/filter independently of marks"
                         );
                     }
-                    ui.set_remarks_on(false);
-                    app.filter_reviews(ui, 1);
+                    app.show_remarks(ui, false);
                     app.choose_revision(ui, 1);
                     if ui.get_revision_index() != 1
                         || ui.get_remarks_on()
@@ -858,13 +910,11 @@ impl SmokeCheck {
                         );
                     }
                     app.choose_revision(ui, 2);
-                    ui.set_remarks_on(true);
-                    app.filter_reviews(ui, 1);
+                    app.show_remarks(ui, true);
                     println!(
                         "review: revision selector state follows current filter and preserves hidden remarks and marks"
                     );
                     let before = app.tabs[app.active].review.as_ref().unwrap().model.clone();
-                    ui.set_remarks_on(false);
                     ui.set_revision_filter_ids("999".into());
                     app.filter_reviews(ui, 2);
                     if app.tabs[app.active].review.as_ref().unwrap().model != before {
@@ -875,9 +925,50 @@ impl SmokeCheck {
                     if ui.get_review_tiles().row_count() != 2 {
                         anyhow::bail!("Selected revision filter lost its sets");
                     }
+                    ui.set_revision_filter_ids("999".into());
+                    app.show_remarks(ui, false);
+                    if ui.get_remarks_on()
+                        || ui.get_review_tiles().row_count() != 0
+                        || ui.get_mark_tiles().row_count() != 1
+                        || ui.get_revision_filter_ids() != "999"
+                    {
+                        anyhow::bail!("An unfinished revision filter blocked hiding remarks");
+                    }
+                    ui.set_revision_filter_ids("2".into());
+                    app.show_remarks(ui, true);
+                    if !ui.get_remarks_on()
+                        || ui.get_review_tiles().row_count() != 2
+                        || ui.get_revision_filter_ids() != "2"
+                    {
+                        anyhow::bail!("Showing remarks applied the unsubmitted revision filter");
+                    }
                     app.filter_reviews(ui, 0);
                     ui.set_sidebar_tab(2);
                     app.rebuild_sidebar(ui);
+                    ui.set_review_tool(1);
+                    app.select_remark(ui, 0, false);
+                    if ui.get_review_tool() != 0 || ui.get_review_text() != "First revision note" {
+                        anyhow::bail!(
+                            "Selecting a remark did not leave placement mode for editing"
+                        );
+                    }
+                    ui.set_review_tool(1);
+                    ui.invoke_start_remark_placement();
+                    if ui.get_review_selected() >= 0 || !ui.get_review_text().is_empty() {
+                        anyhow::bail!("New remark placement inherited the selected remark text");
+                    }
+                    ui.set_review_text("New remark draft".into());
+                    app.filter_reviews(ui, 1);
+                    if ui.get_review_text() != "New remark draft" {
+                        anyhow::bail!("Changing the revision filter discarded a new remark draft");
+                    }
+                    app.filter_reviews(ui, 0);
+                    app.select_remark(ui, 0, false);
+                    app.filter_reviews(ui, 1);
+                    if ui.get_review_selected() >= 0 || !ui.get_review_text().is_empty() {
+                        anyhow::bail!("Changing the filter retained text from a cleared selection");
+                    }
+                    app.filter_reviews(ui, 0);
                     app.select_remark(ui, 0, false);
                     ui.set_review_text("Updated note čšž".into());
                     app.update_remark(ui);
@@ -1309,7 +1400,23 @@ impl SmokeCheck {
                     let _ = slint::quit_event_loop();
                     self.stage = 6;
                 }
-                1 if mode == "read"
+                1 if mode == "read" && app.tabs.iter().any(|t| !t.marks.items.is_empty()) => {
+                    let tab = &app.tabs[app.active];
+                    let checkpoint = tab.recovery.supersedes.as_ref().ok_or_else(|| {
+                        anyhow::anyhow!("Recovered tab has no original checkpoint")
+                    })?;
+                    if !checkpoint.is_file() || ui.get_has_recovery() {
+                        anyhow::bail!(
+                            "An open draft must retain its checkpoint without offering it again"
+                        );
+                    }
+                    app.recover_draft(ui, false);
+                    if ui.get_recovery_busy() {
+                        anyhow::bail!("An open draft admitted a duplicate recovery request");
+                    }
+                    self.stage = 4;
+                }
+                4 if mode == "read"
                     && app.tabs.iter().any(|t| !t.marks.items.is_empty())
                     && app.pages.iter().any(|p| p.ready) =>
                 {
@@ -1494,10 +1601,19 @@ impl SmokeCheck {
                     let _ = slint::quit_event_loop();
                     return;
                 }
+                ui.set_review_visible(true);
+                ui.set_review_tool(2);
                 self.pending_key = Some((true, "a".into()));
                 self.stage = 21;
             }
             21 if app.selection_ready && app.selected_text.contains("Authorized signature:") => {
+                if ui.get_review_tool() != 2 || tab.unsaved() {
+                    self.failure = Some("Ctrl+A changed the armed review tool or draft".into());
+                    let _ = slint::quit_event_loop();
+                    return;
+                }
+                ui.set_review_tool(0);
+                ui.set_review_visible(false);
                 println!(
                     "smoke: dispatched text-region drag and Ctrl+A selection extract expected text"
                 );
@@ -1606,6 +1722,8 @@ impl SmokeCheck {
             {
                 if app.sidebar.row_data(0).map(|p| p.page) != Some(1)
                     || app.sidebar.row_data(1).map(|p| p.page) != Some(0)
+                    || app.thumbnail_row(1) != Some(0)
+                    || app.thumbnail_row(0) != Some(1)
                 {
                     self.failure =
                         Some("Thumbnail order does not match exported page-order field".into());
@@ -1803,6 +1921,11 @@ impl SmokeCheck {
                 && app.sidebar.row_data(0).map(|p| p.page) == Some(0) =>
             {
                 println!("smoke: closing arrangement restored original thumbnail order");
+                assert_eq!(app.thumbnail_row(0), Some(0));
+                assert_eq!(
+                    app.thumbnail_row(tab.info.pages.len() - 1),
+                    Some(tab.info.pages.len() - 1)
+                );
                 app.go_to(ui, 6);
                 self.stage = 1;
             }
@@ -1814,6 +1937,17 @@ impl SmokeCheck {
                 let id = tab.info.id;
                 assert!(blocked.try_send(Command::Snapshot(id)).is_ok());
                 let live = std::mem::replace(&mut app.worker.commands, blocked);
+                app.search(ui, "cancelled-find-fixture".into());
+                let cancelled = app.worker.search_token.load(Ordering::Relaxed);
+                app.cancel_search(ui);
+                assert_ne!(app.worker.search_token.load(Ordering::Relaxed), cancelled);
+                assert!(!app.search_in_progress && ui.get_search_label().is_empty());
+                app.flush_search(ui);
+                assert!(matches!(queued.try_recv(), Ok(Command::Snapshot(_))));
+                app.flush_search(ui);
+                assert!(matches!(queued.try_recv(), Err(mpsc::TryRecvError::Empty)));
+                assert!(app.worker.commands.try_send(Command::Snapshot(id)).is_ok());
+                println!("smoke: closing Find cancelled the deferred search");
                 app.search(ui, "obsolete-query-that-is-not-in-the-fixture".into());
                 ui.set_query("payment".into());
                 app.search(ui, "payment".into());
@@ -1836,6 +1970,9 @@ impl SmokeCheck {
                     let _ = slint::quit_event_loop();
                     return;
                 }
+                let completed_label = ui.get_search_label();
+                app.cancel_search(ui);
+                assert_eq!(ui.get_search_label(), completed_label);
                 app.next_result(ui, 1);
                 let active = app.active;
                 app.tabs[active].view.mode = ViewMode::Continuous;
@@ -2466,15 +2603,25 @@ impl SmokeCheck {
                 ui.set_mark_width("35".into());
                 ui.set_mark_height("25".into());
                 ui.set_mark_opacity("70".into());
-                app.size_mark(ui, false);
+                let _ = ui.window().take_snapshot();
+                let point = slint::LogicalPosition::new(
+                    ui.get_mark_opacity_window_x() + 20.0,
+                    ui.get_mark_opacity_window_y() + 12.0,
+                );
+                self.pending_selection = Some((point, point));
+                self.pending_key = Some((false, slint::platform::Key::Return.into()));
+                self.stage = 92;
+            }
+            92 => {
                 let mark = &app.tabs[0].marks.items[0];
                 if (mark.placement.geometry.width_mm - 35.0).abs() > 0.001
                     || (mark.placement.opacity - 0.7).abs() > 0.001
                 {
-                    self.failure = Some("Numeric mark controls did not apply".into());
+                    self.failure = Some("Enter did not apply the numeric mark controls".into());
                     let _ = slint::quit_event_loop();
                     return;
                 }
+                ui.invoke_focus_reader();
                 self.pending_key = Some((true, "z".into()));
                 self.stage = 41;
             }

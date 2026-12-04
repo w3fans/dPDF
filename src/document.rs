@@ -123,6 +123,13 @@ pub struct SearchHit {
     pub bounds: Vec<NormalizedRect>,
 }
 
+/// Return the global indices for a page in the PDF worker's page-ordered hits.
+pub fn search_hit_range(hits: &[SearchHit], page: usize) -> std::ops::Range<usize> {
+    let first = hits.partition_point(|hit| hit.page < page);
+    let count = hits[first..].partition_point(|hit| hit.page == page);
+    first..first + count
+}
+
 /// Keep a document point at the same viewport position, clamping at document edges.
 pub fn anchored_scroll(
     old_scroll: f32,
@@ -170,8 +177,16 @@ pub struct PagePlacement {
 }
 
 const VIEWPORT_OVERSCAN: f32 = 100.0;
+const PAGE_GAP: f32 = 16.0;
 
 impl PagePlacement {
+    pub fn intersects_viewport(&self, (x, y, width, height): (f32, f32, f32, f32)) -> bool {
+        self.x < x + width
+            && self.x + self.width > x
+            && self.y < y + height
+            && self.y + self.height > y
+    }
+
     pub fn near_viewport(&self, scroll_y: f32, viewport_height: f32) -> bool {
         let top = -scroll_y;
         self.y + self.height >= top - VIEWPORT_OVERSCAN
@@ -205,6 +220,32 @@ pub struct ViewportAnchor {
 }
 
 impl Layout {
+    pub fn placement(&self, page: usize) -> Option<&PagePlacement> {
+        // Layouts contain a consecutive range of document pages. In single
+        // and facing modes, that range can start after page zero.
+        let index = page.checked_sub(self.pages.first()?.page)?;
+        self.pages.get(index)
+    }
+
+    pub fn scroll_for_page_jump(&self, view: &ViewState, width: f32) -> (f32, f32) {
+        match view.mode {
+            ViewMode::Continuous => self.pages.get(view.page).map_or((0.0, 0.0), |page| {
+                let inset = ((width - page.width) / 2.0).max(PAGE_GAP);
+                let x = (inset - page.x).clamp((width - self.width).min(0.0), 0.0);
+                (x, PAGE_GAP - page.y)
+            }),
+            ViewMode::Facing => {
+                let x = self
+                    .pages
+                    .get(1)
+                    .filter(|page| page.page == view.page && page.x + page.width > width)
+                    .map_or(0.0, |page| (PAGE_GAP - page.x).max(width - self.width));
+                (x, 0.0)
+            }
+            ViewMode::Single => (0.0, 0.0),
+        }
+    }
+
     pub fn viewport_candidates(&self, scroll_y: f32, viewport_height: f32) -> &[PagePlacement] {
         if self.pages.len() <= 2 {
             return &self.pages;
@@ -240,6 +281,16 @@ impl Layout {
         &self.pages[start..split + end]
     }
 
+    pub fn nearest_page(&self, point: (f32, f32)) -> Option<&PagePlacement> {
+        if !point.0.is_finite() || !point.1.is_finite() {
+            return None;
+        }
+        self.anchor_candidates(point).iter().min_by(|a, b| {
+            a.distance_squared(point)
+                .total_cmp(&b.distance_squared(point))
+        })
+    }
+
     pub fn viewport_anchor(
         &self,
         viewport: (f32, f32),
@@ -255,10 +306,7 @@ impl Layout {
             return None;
         }
         let center = (width / 2.0 - scroll.0, height / 2.0 - scroll.1);
-        let page = self.anchor_candidates(center).iter().min_by(|a, b| {
-            a.distance_squared(center)
-                .total_cmp(&b.distance_squared(center))
-        })?;
+        let page = self.nearest_page(center)?;
         let x = ((center.0 - page.x) / page.width).clamp(0.0, 1.0);
         let y = ((center.1 - page.y) / page.height).clamp(0.0, 1.0);
         Some(ViewportAnchor {
@@ -276,7 +324,7 @@ impl Layout {
         anchor: ViewportAnchor,
         viewport: (f32, f32),
     ) -> Option<(f32, f32)> {
-        let page = self.pages.iter().find(|p| p.page == anchor.page)?;
+        let page = self.placement(anchor.page)?;
         let x = anchor.screen_fraction.0 * viewport.0 - page.x - anchor.page_point.0 * page.width;
         let y = anchor.screen_fraction.1 * viewport.1 - page.y - anchor.page_point.1 * page.height;
         Some((
@@ -287,7 +335,6 @@ impl Layout {
 }
 
 pub fn page_layout(sizes: &[PageSize], view: &ViewState, width: f32, height: f32) -> Layout {
-    const GAP: f32 = 16.0;
     if sizes.is_empty() {
         return Layout {
             pages: vec![],
@@ -297,7 +344,17 @@ pub fn page_layout(sizes: &[PageSize], view: &ViewState, width: f32, height: f32
         };
     }
     let page = view.page.min(sizes.len() - 1);
-    let rotated: Vec<_> = sizes
+    let first = match view.mode {
+        ViewMode::Single => page,
+        ViewMode::Continuous => 0,
+        ViewMode::Facing => page / 2 * 2,
+    };
+    let end = match view.mode {
+        ViewMode::Single => first + 1,
+        ViewMode::Continuous => sizes.len(),
+        ViewMode::Facing => (first + 2).min(sizes.len()),
+    };
+    let rotated: Vec<_> = sizes[first..end]
         .iter()
         .map(|p| {
             let (w, h) = if view.rotation % 2 == 1 {
@@ -309,46 +366,37 @@ pub fn page_layout(sizes: &[PageSize], view: &ViewState, width: f32, height: f32
             (w.max(1.0) * 96.0 / 72.0, h.max(1.0) * 96.0 / 72.0)
         })
         .collect();
-    let first = if view.mode == ViewMode::Facing {
-        page / 2 * 2
-    } else {
-        page
-    };
-    let (mut base_w, mut base_h) = rotated[first];
-    if view.mode == ViewMode::Facing && first + 1 < sizes.len() {
-        base_w += rotated[first + 1].0;
-        base_h = base_h.max(rotated[first + 1].1);
+    let (mut base_w, mut base_h) = rotated[page - first];
+    if view.mode == ViewMode::Facing && rotated.len() == 2 {
+        base_w = rotated[0].0 + rotated[1].0;
+        base_h = rotated[0].1.max(rotated[1].1);
     }
     let facing_gap = if view.mode == ViewMode::Facing {
-        GAP
+        PAGE_GAP
     } else {
         0.0
     };
-    let fit_w = ((width - GAP * 2.0 - facing_gap) / base_w).max(0.05);
+    let fit_w = ((width - PAGE_GAP * 2.0 - facing_gap) / base_w).max(0.05);
     let scale = match view.zoom {
         Zoom::FitWidth => fit_w,
-        Zoom::FitPage => fit_w.min(((height - GAP * 2.0) / base_h).max(0.05)),
+        Zoom::FitPage => fit_w.min(((height - PAGE_GAP * 2.0) / base_h).max(0.05)),
         Zoom::Scale(s) => s.clamp(0.1, 6.0),
-    };
-    let indices: Vec<usize> = match view.mode {
-        ViewMode::Single => vec![page],
-        ViewMode::Continuous => (0..sizes.len()).collect(),
-        ViewMode::Facing => (first..(first + 2).min(sizes.len())).collect(),
     };
     let widest = if view.mode == ViewMode::Facing {
         base_w * scale + facing_gap
     } else {
-        indices
+        rotated
             .iter()
-            .map(|i| rotated[*i].0 * scale)
+            .map(|(width, _)| width * scale)
             .fold(0.0, f32::max)
     };
-    let canvas_w = width.max(widest + 2.0 * GAP);
+    let canvas_w = width.max(widest + 2.0 * PAGE_GAP);
     let mut x = (canvas_w - widest) / 2.0;
-    let mut y = GAP;
-    let mut pages = Vec::with_capacity(indices.len());
-    for i in indices {
-        let (w, h) = (rotated[i].0 * scale, rotated[i].1 * scale);
+    let mut y = PAGE_GAP;
+    let mut pages = Vec::with_capacity(rotated.len());
+    for (offset, (w, h)) in rotated.into_iter().enumerate() {
+        let i = first + offset;
+        let (w, h) = (w * scale, h * scale);
         pages.push(PagePlacement {
             page: i,
             x: if view.mode == ViewMode::Facing {
@@ -361,13 +409,13 @@ pub fn page_layout(sizes: &[PageSize], view: &ViewState, width: f32, height: f32
             height: h,
         });
         if view.mode == ViewMode::Facing {
-            x += w + GAP;
+            x += w + PAGE_GAP;
         } else {
-            y += h + GAP;
+            y += h + PAGE_GAP;
         }
     }
     let canvas_h = if view.mode == ViewMode::Facing {
-        base_h * scale + 2.0 * GAP
+        base_h * scale + 2.0 * PAGE_GAP
     } else {
         y
     };
@@ -382,6 +430,61 @@ pub fn page_layout(sizes: &[PageSize], view: &ViewState, width: f32, height: f32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_highlight_lookup_keeps_global_hit_indices() {
+        let hits: Vec<_> = (0..10_000)
+            .map(|index| SearchHit {
+                page: 1 + (index / 4) * 2,
+                bounds: vec![],
+            })
+            .collect();
+        assert_eq!(search_hit_range(&hits, 0), 0..0);
+        assert_eq!(search_hit_range(&hits, 1), 0..4);
+        assert_eq!(search_hit_range(&hits, 2), 4..4);
+        assert_eq!(search_hit_range(&hits, 2501), 5000..5004);
+        assert_eq!(search_hit_range(&hits, 4999), 9996..10_000);
+        assert_eq!(search_hit_range(&hits, usize::MAX), 10_000..10_000);
+        assert_eq!(search_hit_range(&[], 3), 0..0);
+    }
+
+    #[test]
+    fn placement_looks_up_document_pages_in_each_layout_mode() {
+        let sizes = vec![
+            PageSize {
+                width: 612.0,
+                height: 792.0,
+            };
+            1_001
+        ];
+        let mut view = ViewState {
+            page: 997,
+            mode: ViewMode::Single,
+            ..Default::default()
+        };
+        assert!(page_layout(&[], &view, 800.0, 600.0).placement(0).is_none());
+        for (mode, first, last) in [
+            (ViewMode::Single, 997, 997),
+            (ViewMode::Facing, 996, 997),
+            (ViewMode::Continuous, 0, 1_000),
+        ] {
+            view.mode = mode;
+            let layout = page_layout(&sizes, &view, 800.0, 600.0);
+            for page in 0..=sizes.len() {
+                assert_eq!(
+                    layout.placement(page).map(|placement| placement.page),
+                    (first..=last).contains(&page).then_some(page)
+                );
+            }
+        }
+        view.page = 1_000;
+        view.mode = ViewMode::Facing;
+        let layout = page_layout(&sizes, &view, 800.0, 600.0);
+        assert_eq!(layout.placement(1_000).unwrap().page, 1_000);
+        assert!(layout.placement(999).is_none());
+        assert!(layout.placement(1_001).is_none());
+    }
+
     #[test]
     fn viewport_anchor_survives_reflow_and_clamps_at_document_edges() {
         for mode in [ViewMode::Single, ViewMode::Continuous, ViewMode::Facing] {
@@ -502,6 +605,151 @@ mod tests {
     }
 
     #[test]
+    fn page_jump_distinguishes_the_visible_page_from_a_touching_neighbor() {
+        let sizes = vec![
+            PageSize {
+                width: 612.0,
+                height: 792.0,
+            };
+            5
+        ];
+        let view = ViewState {
+            page: 2,
+            mode: ViewMode::Continuous,
+            ..Default::default()
+        };
+        let layout = page_layout(&sizes, &view, 1000.0, 640.0);
+        let previous = &layout.pages[1];
+        let target = &layout.pages[2];
+        let top = previous.y + previous.height;
+        let viewport = (0.0, top, 1000.0, 640.0);
+        let candidates = layout.viewport_candidates(-top, viewport.3);
+        assert_eq!(
+            candidates.iter().map(|p| p.page).collect::<Vec<_>>(),
+            vec![1, 2]
+        );
+        assert!(target.intersects_viewport(viewport));
+        assert!(!previous.intersects_viewport(viewport));
+        assert!(previous.intersects_viewport((0.0, top - 1.0, 1000.0, 640.0)));
+        assert!(!target.intersects_viewport((layout.width, top, 1000.0, 640.0)));
+    }
+
+    #[test]
+    fn continuous_jump_reveals_a_narrow_page_in_a_wide_canvas() {
+        let sizes = [
+            PageSize {
+                width: 2400.0,
+                height: 600.0,
+            },
+            PageSize {
+                width: 300.0,
+                height: 600.0,
+            },
+        ];
+        let width = 900.0;
+        let height = 600.0;
+        let mut view = ViewState {
+            page: 1,
+            mode: ViewMode::Continuous,
+            zoom: Zoom::Scale(1.0),
+            ..Default::default()
+        };
+        let layout = page_layout(&sizes, &view, width, height);
+        let target = &layout.pages[1];
+        assert!(target.x > width);
+        let (x, y) = layout.scroll_for_page_jump(&view, width);
+        assert!(x < 0.0 && x >= width - layout.width);
+        assert!((target.x + x + target.width / 2.0 - width / 2.0).abs() < 0.01);
+        assert!((target.y + y - PAGE_GAP).abs() < 0.01);
+        assert!(target.intersects_viewport((-x, -y, width, height)));
+
+        view.page = 0;
+        assert_eq!(layout.scroll_for_page_jump(&view, width), (0.0, 0.0));
+    }
+
+    #[test]
+    fn jumping_to_the_right_page_reveals_it_only_when_the_spread_overflows() {
+        let sizes = [
+            PageSize {
+                width: 612.0,
+                height: 792.0,
+            },
+            PageSize {
+                width: 410.0,
+                height: 580.0,
+            },
+        ];
+        let width = 1000.0;
+        let mut view = ViewState {
+            page: 1,
+            mode: ViewMode::Facing,
+            ..Default::default()
+        };
+        let fitted = page_layout(&sizes, &view, width, 640.0);
+        assert_eq!(fitted.scroll_for_page_jump(&view, width), (0.0, 0.0));
+
+        view.zoom = Zoom::Scale(2.5);
+        let zoomed = page_layout(&sizes, &view, width, 640.0);
+        let right = &zoomed.pages[1];
+        assert!(right.x > width);
+        let (x, y) = zoomed.scroll_for_page_jump(&view, width);
+        assert!(x < 0.0 && x >= width - zoomed.width);
+        assert!((right.x + x - PAGE_GAP).abs() < 0.01);
+        assert_eq!(y, 0.0);
+
+        view.page = 0;
+        assert_eq!(zoomed.scroll_for_page_jump(&view, width), (0.0, 0.0));
+    }
+
+    #[test]
+    fn late_single_and_facing_pages_use_only_the_displayed_geometry() {
+        let mut pages = vec![
+            PageSize {
+                width: 1440.0,
+                height: 900.0,
+            };
+            999
+        ];
+        pages.extend([
+            PageSize {
+                width: 600.0,
+                height: 300.0,
+            },
+            PageSize {
+                width: 450.0,
+                height: 300.0,
+            },
+        ]);
+        let mut view = ViewState {
+            page: 999,
+            rotation: 1,
+            zoom: Zoom::Scale(1.0),
+            ..Default::default()
+        };
+        let single = page_layout(&pages, &view, 500.0, 900.0);
+        let selected = &single.pages[0];
+        assert_eq!(
+            (selected.page, selected.width, selected.height),
+            (999, 400.0, 800.0)
+        );
+        assert_eq!(single.width, 500.0);
+
+        view.mode = ViewMode::Facing;
+        let spread = page_layout(&pages, &view, 500.0, 900.0);
+        assert_eq!(spread.pages.len(), 2);
+        assert_eq!(spread.pages[0].page, 998);
+        assert_eq!(spread.pages[1].page, 999);
+        assert_eq!(spread.pages[1].height, 800.0);
+
+        view.page = 1000;
+        let last = page_layout(&pages, &view, 500.0, 900.0);
+        assert_eq!(last.pages.len(), 1);
+        assert_eq!(last.pages[0].page, 1000);
+        assert_eq!(last.pages[0].height, 600.0);
+        assert_eq!(last.width, 500.0);
+    }
+
+    #[test]
     fn tab_reveal_handles_wrap_resize_removal_and_keeps_visible_positions() {
         let width = 212.0;
         let last = tab_scroll_offset(11, 12, width, 1000.0, 0.0);
@@ -566,6 +814,21 @@ mod tests {
         assert!((restored.x - rect.x).abs() < 0.0001);
         assert!((restored.y - rect.y).abs() < 0.0001);
         assert_eq!(rect.rotated(4), rect);
+    }
+
+    #[test]
+    fn zoom_can_anchor_in_a_side_margin_or_between_pages() {
+        let view = ViewState {
+            mode: ViewMode::Continuous,
+            zoom: Zoom::Scale(0.75),
+            ..Default::default()
+        };
+        let layout = page_layout(&sizes(), &view, 1000.0, 800.0);
+        let page = &layout.pages[1];
+        let side_margin = (page.x + page.width + 10.0, page.y + page.height / 2.0);
+        let gap = (page.x + page.width / 2.0, page.y - PAGE_GAP / 4.0);
+        assert_eq!(layout.nearest_page(side_margin).unwrap().page, 1);
+        assert_eq!(layout.nearest_page(gap).unwrap().page, 1);
     }
 
     #[test]

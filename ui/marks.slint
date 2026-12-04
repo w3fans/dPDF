@@ -59,21 +59,49 @@ export component MarkStudioWindow inherits Window {
     changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
     background: Palette.background;
 
-    if root.quick-pick: VerticalLayout {
-        padding: 12px; spacing: 8px;
-        ComboBox {
-            accessible-label: "Saved signature or stamp";
-            model: root.assets;
-            current-index <=> root.selected-asset;
-            enabled: !root.busy && root.can-place && root.assets.length > 1;
-            selected(value) => { root.place-saved(self.current-index); }
+    public function focus-picker() {
+        if root.quick-pick { picker-keys.focus(); }
+    }
+    picker-keys := FocusScope {
+        enabled: root.quick-pick;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if event.text == Key.Escape { root.close-studio(); return accept; }
+            return reject;
         }
-        Text { text: root.status; color: Palette.foreground; overflow: elide; }
-        HorizontalLayout {
-            spacing: 6px;
-            Rectangle { horizontal-stretch: 1; }
-            Button { text: "Open mark studio…"; enabled: !root.busy; clicked => { root.open-editor(); } }
-            Button { text: "Cancel"; clicked => { root.close-studio(); } }
+        if root.quick-pick: VerticalLayout {
+            padding: 12px; spacing: 8px;
+            if root.assets.length == 2: HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: root.assets[1];
+                    color: Palette.foreground;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    overflow: elide;
+                }
+                Button {
+                    text: "Place";
+                    accessible-label: "Place saved mark: " + root.assets[1];
+                    enabled: !root.busy && root.can-place;
+                    clicked => { root.place-saved(1); }
+                }
+            }
+            if root.assets.length != 2: ComboBox {
+                accessible-label: "Saved signature or stamp";
+                model: root.assets;
+                current-index <=> root.selected-asset;
+                enabled: !root.busy && root.can-place && root.assets.length > 1;
+                selected(value) => { root.place-saved(self.current-index); }
+            }
+            Text { text: root.status; color: Palette.foreground; overflow: elide; }
+            HorizontalLayout {
+                spacing: 6px;
+                Rectangle { horizontal-stretch: 1; }
+                Button { text: "Open mark studio…"; enabled: !root.busy; clicked => { root.open-editor(); } }
+                Button { text: "Cancel"; clicked => { root.close-studio(); } }
+            }
         }
     }
     Rectangle {

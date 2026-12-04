@@ -1,6 +1,37 @@
-//! Shared atomic replacement for PDFs and small application metadata.
+//! Shared file input and atomic replacement for PDFs and application metadata.
 use anyhow::{Context, Result, bail};
-use std::{io::Write, path::Path};
+use std::{
+    fs::{File, Metadata, OpenOptions},
+    io::{self, Write},
+    path::Path,
+};
+
+/// Keep regular files reached through symlinks usable and refuse special files.
+pub(crate) fn open_regular_input(path: &Path, description: &str) -> io::Result<(File, Metadata)> {
+    let require_regular = |metadata: &Metadata| {
+        if metadata.is_file() {
+            Ok(())
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{description} must be a regular file"),
+            ))
+        }
+    };
+    require_regular(&path.metadata()?)?;
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // O_NONBLOCK also handles a FIFO substituted between metadata and open.
+        options.custom_flags(0o4000);
+    }
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
+    require_regular(&metadata)?;
+    Ok((file, metadata))
+}
 
 /// Protect both path spelling and existing file identity (drive/share aliases,
 /// symlinks and hard links). Missing inputs remain usable as in-memory snapshots.

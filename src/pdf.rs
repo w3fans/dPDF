@@ -8,6 +8,7 @@ use anyhow::{Context, Result, bail, ensure};
 use pdfium_render::prelude::*;
 use std::{
     collections::{HashMap, VecDeque},
+    io::Read,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -448,7 +449,8 @@ fn describe(
     pdf: &PdfDocument<'_>,
     password_protected: bool,
 ) -> Result<DocumentInfo> {
-    if pdf.pages().is_empty() {
+    let page_count = pdf.pages().len() as usize;
+    if page_count == 0 {
         bail!("The PDF contains no pages");
     }
     Ok(DocumentInfo {
@@ -472,9 +474,10 @@ fn describe(
             .bookmarks()
             .iter()
             .filter_map(|b| {
-                Some(Bookmark {
+                let page = usize::try_from(b.destination()?.page_index().ok()?).ok()?;
+                (page < page_count).then_some(Bookmark {
                     title: b.title()?,
-                    page: b.destination()?.page_index().ok()? as usize,
+                    page,
                 })
             })
             .collect(),
@@ -495,6 +498,19 @@ fn password_error(error: &PdfiumError) -> bool {
         error,
         PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError)
     )
+}
+
+fn read_document_snapshot(path: &Path) -> Result<Arc<Vec<u8>>> {
+    let read = || -> Result<Vec<u8>> {
+        let (mut file, metadata) = crate::storage::open_regular_input(path, "PDF input")?;
+        let mut bytes = Vec::new();
+        bytes.try_reserve_exact(metadata.len().try_into()?)?;
+        file.read_to_end(&mut bytes)?;
+        Ok(bytes)
+    };
+    read()
+        .map(Arc::new)
+        .with_context(|| format!("Read {}", path.display()))
 }
 
 fn open_pdf_error(error: PdfiumError) -> anyhow::Error {
@@ -954,7 +970,7 @@ pub fn start() -> Worker {
                     };
                     let recovery=snapshot.is_some();
                     let result = (|| -> Result<Option<Event>> {
-                        let original=match snapshot {Some(bytes)=>bytes,None=>Arc::new(std::fs::read(&path).with_context(||format!("Read {}",path.display()))?)};
+                        let original=match snapshot {Some(bytes)=>bytes,None=>read_document_snapshot(&path)?};
                         match load_shared_pdf(&pdfium,original.clone(),None) {
                             Ok(pdf)=>{
                                 let document=OpenDocument{pdf,original,path,password:None,unlocked:Default::default()};
@@ -1142,6 +1158,7 @@ pub fn start() -> Worker {
                                     continue;
                                 }
                             }
+                            // The reader looks up highlights in page order while retaining hit indices.
                             job.page += 1;
                         }
                     } else { thread::sleep(Duration::from_millis(1)); }
@@ -1180,7 +1197,7 @@ pub fn benchmark_reader(path: &Path, compare_eager: bool) -> Result<()> {
     let start = Instant::now();
     let pdfium = bind_pdfium()?;
     let bound = start.elapsed();
-    let bytes = Arc::new(std::fs::read(path).context("Read reader benchmark input")?);
+    let bytes = read_document_snapshot(path)?;
     let read = start.elapsed();
     let pdf = load_shared_pdf(&pdfium, bytes.clone(), None)?;
     let loaded = start.elapsed();

@@ -82,6 +82,14 @@ class X11:
         finally:
             if children: self.x.XFree(children)
 
+    def wait_window(self, process, seconds=12):
+        deadline = time.monotonic() + seconds
+        while process.poll() is None and time.monotonic() < deadline:
+            if window := self.find_window(process.pid):
+                return window
+            time.sleep(.05)
+        raise AssertionError("Reader window did not appear before the native startup deadline")
+
     def send(self,window,kind,values):
         event=Event();event.client=Client(type=33,display=self.display,window=window,message_type=self.atoms[kind],format=32)
         for i,value in enumerate(values): event.client.data.l[i]=value
@@ -148,6 +156,31 @@ class X11:
     def close(self):
         self.x.XDestroyWindow(self.display,self.source);self.x.XCloseDisplay(self.display)
 
+def check_special_preferences_startup(x, folder, binary, title):
+    config = folder / 'special-preferences'
+    config.mkdir()
+    preferences = config / 'preferences.json'
+    os.mkfifo(preferences, 0o600)
+    env = dict(os.environ, DPDF_CONFIG_DIR=str(config), DPDF_DATA_DIR=str(folder / 'special-preferences-data'))
+    log_path = folder / 'special-preferences-startup.log'
+    with log_path.open('wb') as log:
+        process = subprocess.Popen([str(binary)], env=env, stdout=log, stderr=log)
+        try:
+            window = x.wait_window(process)
+            x.wait_title(window, title, process)
+            assert preferences.is_fifo(), 'The reader replaced the special preferences path on startup'
+        except AssertionError as error:
+            raise AssertionError(f'Native startup with a preferences FIFO failed: {error}') from error
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+    print('PASS: a no-writer preferences FIFO leaves native reader startup responsive and remains unchanged')
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary',type=Path,required=True);parser.add_argument('--pdfium',type=Path,required=True)
@@ -170,12 +203,11 @@ def main():
     with (args.folder/'reader.log').open('wb') as log:
         process=subprocess.Popen([str(args.binary)],stdout=log,stderr=log)
         try:
-            deadline=time.monotonic()+12;window=None
-            while not window and time.monotonic()<deadline:
-                window=x.find_window(process.pid);time.sleep(.05)
-            assert window and x.property(window,'XdndAware'), 'Reader did not advertise native XDND'
+            window = x.wait_window(process)
+            assert x.property(window,'XdndAware'), 'Reader did not advertise native XDND'
             assert 'net.dpdf.dPDF' in x.property(window,'WM_CLASS').split('\0'), 'Native window does not match its desktop application identity'
             x.wait_title(window,empty_title,process)
+            check_special_preferences_startup(x, args.folder, args.binary, empty_title)
             x.drop(window,paths,cancel=True);time.sleep(.25)
             x.wait_title(window,empty_title,process,seconds=1)
             x.drop(window,[paths[0],paths[0],paths[1]])
@@ -186,6 +218,29 @@ def main():
             x.wait_title(window,str(paths[-1])+' — dPDF',process)
             assert digests==[hashlib.sha256(p.read_bytes()).digest() for p in paths]
             print('PASS: native XDND hover/cancel and multiple Unicode file drops open separate keyboard-switchable tabs without modifying generated inputs')
+
+            payload = sample.make_pdf(1)
+            pipe = args.folder / 'No writer.pdf'
+            after_pipe = args.folder / 'Regular PDF after pipe.pdf'
+            os.mkfifo(pipe)
+            after_pipe.write_bytes(payload)
+            x.drop(window, [pipe, after_pipe])
+            x.wait_title(window, str(after_pipe) + ' — dPDF', process)
+            assert after_pipe.read_bytes() == payload
+            print('PASS: a no-writer FIFO does not block the next PDF in a native drop')
+
+            # Use enough small PDFs to exhaust the 64-command channel on a
+            # fast worker and still finish the native tab-order replay promptly.
+            batch = [args.folder / f'Batch {index:03}.pdf' for index in range(180)]
+            for path in batch:
+                path.write_bytes(payload)
+            x.drop(window, batch)
+            x.wait_title(window, str(batch[-1]) + ' — dPDF', process)
+            for path in [*paths, after_pipe, *batch]:
+                x.next_tab(window)
+                x.wait_title(window, str(path) + ' — dPDF', process)
+            assert all(path.read_bytes() == payload for path in batch)
+            print('PASS: a native drop of 180 PDFs opens every tab in order without changing its input')
         except Exception:
             print((args.folder/'reader.log').read_text(errors='replace')[-2000:]);raise
         finally:

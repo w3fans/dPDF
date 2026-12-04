@@ -16,9 +16,9 @@ use slint::{ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecM
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet, VecDeque},
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
-    sync::atomic::Ordering,
+    sync::{atomic::Ordering, mpsc::TrySendError},
     time::{Duration, Instant},
 };
 
@@ -146,6 +146,7 @@ pub struct Application {
     active: usize,
     next_id: u64,
     opening: HashMap<u64, PathBuf>,
+    deferred_opens: VecDeque<DocumentId>,
     engine_error: Option<String>,
     generation: u64,
     layout: Option<Layout>,
@@ -155,6 +156,7 @@ pub struct Application {
     reveal_active_tab: bool,
     pending: HashSet<RenderKey>,
     search_queue: search_queue::SearchQueue,
+    search_in_progress: bool,
     failed: HashSet<RenderKey>,
     pages: Rc<VecModel<PageTile>>,
     detail_tiles: Rc<VecModel<RasterTile>>,
@@ -310,7 +312,7 @@ impl Application {
                 .iter()
                 .filter(|r| review.model.is_visible(r))
             {
-                if let Some(page) = layout.pages.iter().find(|p| p.page == remark.page)
+                if let Some(page) = layout.placement(remark.page)
                     && page.near_viewport(ui.get_scroll_y(), ui.get_viewport_height())
                 {
                     let b = remark.bounds.rotated(tab.view.rotation);
@@ -331,8 +333,15 @@ impl Application {
         }
         ui.set_review_tiles(ModelRc::new(VecModel::from(tiles)));
     }
+    fn clear_remark_selection(ui: &Workspace) {
+        if ui.get_review_selected() >= 0 {
+            ui.set_review_selected(-1);
+            ui.set_review_text("".into());
+        }
+    }
+
     fn review_changed(&mut self, ui: &Workspace, dirty: bool) {
-        ui.set_review_selected(-1);
+        Self::clear_remark_selection(ui);
         if dirty
             && let Some(review) = self
                 .tabs
@@ -447,7 +456,6 @@ impl Application {
                 review.model.schema_version = 2;
             }
             review.model.filter = filter;
-            review.model.visible = ui.get_remarks_on();
             Ok(())
         })();
         if let Err(error) = result {
@@ -456,6 +464,22 @@ impl Application {
             return;
         }
         self.review_changed(ui, false);
+    }
+    fn show_remarks(&mut self, ui: &Workspace, visible: bool) {
+        let Some(review) = self
+            .tabs
+            .get_mut(self.active)
+            .and_then(|tab| tab.review.as_mut())
+        else {
+            return;
+        };
+        review.model.visible = visible;
+        let draft_filter = matches!(review.model.filter, crate::review::Filter::Selected(_))
+            .then(|| ui.get_revision_filter_ids());
+        self.review_changed(ui, false);
+        if let Some(draft_filter) = draft_filter {
+            ui.set_revision_filter_ids(draft_filter);
+        }
     }
     fn add_remark(&mut self, ui: &Workspace, page: usize, start: (f32, f32), end: (f32, f32)) {
         let Some(tab) = self.tabs.get_mut(self.active) else {
@@ -534,6 +558,7 @@ impl Application {
             self.review_changed(ui, true);
         } else {
             let page = review.model.remarks[position].page;
+            ui.set_review_tool(0);
             ui.set_review_selected(index as i32);
             ui.set_review_text(review.model.remarks[position].text.as_str().into());
             self.go_to(ui, page);
@@ -588,11 +613,7 @@ impl Application {
                 .unwrap_or_default()
                 .to_string_lossy()
         );
-        if let Some(path) = rfd::FileDialog::new()
-            .add_filter("PDF", &["pdf"])
-            .set_file_name(name)
-            .save_file()
-        {
+        if let Some(path) = edited_pdf_dialog(&tab.info.path, "PDF", &name).save_file() {
             let mode = match ui.get_review_export() {
                 0 => crate::review::ExportMode::Visible,
                 1 => crate::review::ExportMode::Current,
@@ -1096,6 +1117,7 @@ impl Application {
             active: 0,
             next_id: 1,
             opening: HashMap::new(),
+            deferred_opens: VecDeque::new(),
             engine_error: None,
             generation: 0,
             layout: None,
@@ -1105,6 +1127,7 @@ impl Application {
             reveal_active_tab: true,
             pending: HashSet::new(),
             search_queue: search_queue::SearchQueue::default(),
+            search_in_progress: false,
             failed: HashSet::new(),
             pages: Rc::new(VecModel::default()),
             detail_tiles: Rc::new(VecModel::default()),
@@ -1243,12 +1266,45 @@ impl Application {
         if self.opening.values().any(|pending| pending == &path) {
             return;
         }
+        if self.deferred_opens.len() >= 256 {
+            ui.set_status(
+                "Too many PDFs waiting to open. Try the remaining files again shortly.".into(),
+            );
+            return;
+        }
         let id = self.next_id;
         self.next_id += 1;
-        if self.command(ui, Command::Open(id, path.clone())) {
-            self.opening.insert(id, path.clone());
-            ui.set_busy(true);
-            ui.set_status(format!("Opening {}", path.display()).into());
+        self.opening.insert(id, path);
+        self.deferred_opens.push_back(id);
+        ui.set_busy(true);
+        self.flush_opens(ui);
+    }
+
+    fn flush_opens(&mut self, ui: &Workspace) {
+        while let Some(id) = self.deferred_opens.pop_front() {
+            let Some(path) = self.opening.get(&id) else {
+                continue;
+            };
+            match self
+                .worker
+                .commands
+                .try_send(Command::Open(id, path.clone()))
+            {
+                Ok(()) => ui.set_status(format!("Opening {}", path.display()).into()),
+                Err(TrySendError::Full(_)) => {
+                    self.deferred_opens.push_front(id);
+                    break;
+                }
+                Err(TrySendError::Disconnected(_)) => {
+                    self.opening.remove(&id);
+                    for id in self.deferred_opens.drain(..) {
+                        self.opening.remove(&id);
+                    }
+                    ui.set_busy(!self.opening.is_empty());
+                    ui.set_status("Cannot open PDF: worker is disconnected".into());
+                    break;
+                }
+            }
         }
     }
 
@@ -1325,6 +1381,7 @@ impl Application {
         let scroll = tab.view.scroll_y;
         let scroll_x = tab.view.scroll_x;
         self.worker.search_token.fetch_add(1, Ordering::Relaxed);
+        self.search_in_progress = false;
         self.tabs_model(ui);
         self.rebuild_sidebar(ui);
         self.relayout(ui, false);
@@ -1345,6 +1402,7 @@ impl Application {
         if !self.command(ui, Command::Close(self.tabs[index].info.id)) {
             return;
         }
+        let closed_active = index == self.active;
         if let Some(current) = self.tabs.get_mut(self.active) {
             current.view.scroll_y = ui.get_scroll_y();
             current.view.scroll_x = ui.get_scroll_x();
@@ -1377,6 +1435,7 @@ impl Application {
                 .generation
                 .store(self.generation, Ordering::Relaxed);
             self.worker.search_token.fetch_add(1, Ordering::Relaxed);
+            self.search_in_progress = false;
             self.pages.set_vec(vec![]);
             self.detail_tiles.set_vec(vec![]);
             self.detail_keys.clear();
@@ -1396,8 +1455,11 @@ impl Application {
             ui.set_jump_text("".into());
             ui.set_status("Open a PDF to begin".into());
             self.tabs_model(ui);
-        } else {
+        } else if closed_active {
             self.show_tab(ui, self.active);
+        } else {
+            self.reveal_active_tab = true;
+            self.tabs_model(ui);
         }
     }
 
@@ -1438,21 +1500,44 @@ impl Application {
             .into(),
         );
         if jump {
-            let y = if tab.view.mode == ViewMode::Continuous {
-                layout
-                    .pages
-                    .iter()
-                    .find(|p| p.page == tab.view.page)
-                    .map_or(0.0, |p| -(p.y - 16.0))
-            } else {
-                0.0
-            };
+            let (x, y) = layout.scroll_for_page_jump(&tab.view, width);
             ui.set_scroll_y(y);
-            ui.set_scroll_x(0.0);
+            ui.set_scroll_x(x);
         }
         self.layout = Some(layout);
         self.update_page_label(ui);
         self.refresh_markers(ui);
+    }
+
+    fn relayout_at_anchor(&mut self, ui: &Workspace, anchor: Option<ViewportAnchor>) {
+        self.relayout(ui, false);
+        if let Some((x, y)) = anchor.and_then(|anchor| {
+            self.layout.as_ref()?.restore_viewport_anchor(
+                anchor,
+                (ui.get_viewport_width(), ui.get_viewport_height()),
+            )
+        }) {
+            ui.set_scroll_x(x);
+            ui.set_scroll_y(y);
+        }
+        self.refresh_markers(ui);
+    }
+
+    fn fit(&mut self, ui: &Workspace, zoom: Zoom) {
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        if tab.view.zoom == zoom {
+            return;
+        }
+        let anchor = self.layout.as_ref().and_then(|layout| {
+            layout.viewport_anchor(
+                (ui.get_viewport_width(), ui.get_viewport_height()),
+                (ui.get_scroll_x(), ui.get_scroll_y()),
+            )
+        });
+        tab.view.zoom = zoom;
+        self.relayout_at_anchor(ui, anchor);
     }
 
     fn update_page_label(&self, ui: &Workspace) {
@@ -1467,13 +1552,10 @@ impl Application {
                 && ui.get_sidebar_tab() == 0
                 && ui.get_sidebar_height() > 1.0
             {
-                let row = self
-                    .sidebar
-                    .iter()
-                    .position(|item| item.page as usize == tab.view.page)
-                    .unwrap_or(tab.view.page);
-                let top = row as f32 * 174.0;
-                let bottom = top + 168.0;
+                let row = self.thumbnail_row(tab.view.page).unwrap_or(tab.view.page);
+                let height = ui.get_thumbnail_height();
+                let top = row as f32 * (height + ui.get_thumbnail_spacing());
+                let bottom = top + height;
                 let offset = ui.get_sidebar_offset();
                 if top < offset {
                     ui.set_sidebar_y(-top);
@@ -1484,11 +1566,24 @@ impl Application {
         }
     }
 
-    fn clear_thumbnail_bitmap(&self, page: usize) {
-        if let Some(row) = self
+    fn thumbnail_row(&self, page: usize) -> Option<usize> {
+        // Normally the source page number is also its row. The rearrangement
+        // preview can move it to a different row without changing its identity.
+        if self
             .sidebar
-            .iter()
-            .position(|item| item.page as usize == page)
+            .row_data(page)
+            .is_some_and(|item| item.page as usize == page)
+        {
+            Some(page)
+        } else {
+            self.sidebar
+                .iter()
+                .position(|item| item.page as usize == page)
+        }
+    }
+
+    fn clear_thumbnail_bitmap(&self, page: usize) {
+        if let Some(row) = self.thumbnail_row(page)
             && let Some(mut item) = self.sidebar.row_data(row)
         {
             item.bitmap = Default::default();
@@ -1671,10 +1766,11 @@ impl Application {
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
-        tab.view.page = page.min(tab.info.pages.len().saturating_sub(1));
+        let page = page.min(tab.info.pages.len().saturating_sub(1));
+        tab.view.page = page;
         self.relayout(ui, true);
         // Explicit navigation can submit the new viewport before the next UI tick.
-        self.request_visible(ui);
+        self.request_visible_with_target(ui, Some(page));
     }
 
     fn jump(&mut self, ui: &Workspace, value: &str) {
@@ -1708,9 +1804,18 @@ impl Application {
         ui.set_search_markers(ModelRc::default());
         let id = tab.info.id;
         let token = self.worker.search_token.fetch_add(1, Ordering::Relaxed) + 1;
+        self.search_in_progress = true;
         ui.set_search_label("Searching…".into());
         self.search_queue.replace(id, token, query);
         self.flush_search(ui);
+    }
+
+    fn cancel_search(&mut self, ui: &Workspace) {
+        if self.search_in_progress {
+            self.search_in_progress = false;
+            self.worker.search_token.fetch_add(1, Ordering::Relaxed);
+            ui.set_search_label("".into());
+        }
     }
 
     fn flush_search(&mut self, ui: &Workspace) {
@@ -1723,6 +1828,7 @@ impl Application {
             )
             .is_err()
         {
+            self.search_in_progress = false;
             ui.set_search_label("Search unavailable".into());
             ui.set_status("Search could not start: PDF worker is unavailable".into());
         }
@@ -1765,13 +1871,8 @@ impl Application {
             .iter()
             .filter(|page| page.near_viewport(offset, height))
         {
-            for (index, hit) in tab
-                .hits
-                .iter()
-                .enumerate()
-                .filter(|(_, h)| h.page == placement.page)
-            {
-                for rect in &hit.bounds {
+            for index in crate::document::search_hit_range(&tab.hits, placement.page) {
+                for rect in &tab.hits[index].bounds {
                     let rect = rect.rotated(tab.view.rotation);
                     markers.push(SearchMarker {
                         px: placement.x + rect.x * placement.width,
@@ -1803,12 +1904,7 @@ impl Application {
             if tab.info.id != selection.document {
                 return None;
             }
-            let placement = self
-                .layout
-                .as_ref()?
-                .pages
-                .iter()
-                .find(|p| p.page == selection.page)?;
+            let placement = self.layout.as_ref()?.placement(selection.page)?;
             let rect = selection.bounds.rotated(tab.view.rotation);
             Some(SearchMarker {
                 px: placement.x + rect.x * placement.width,
@@ -1823,7 +1919,7 @@ impl Application {
         )));
     }
 
-    fn select_text(
+    fn handle_page_selection(
         &mut self,
         ui: &Workspace,
         page: usize,
@@ -1843,6 +1939,17 @@ impl Application {
             }
             return;
         }
+        self.select_text(ui, page, start, end, complete);
+    }
+
+    fn select_text(
+        &mut self,
+        ui: &Workspace,
+        page: usize,
+        start: (f32, f32),
+        end: (f32, f32),
+        complete: bool,
+    ) {
         self.clear_selection(ui);
         let Some(tab) = self.tabs.get(self.active) else {
             return;
@@ -1998,7 +2105,7 @@ impl Application {
         self.go_to(ui, hit.page);
         if let Some(rect) = hit.bounds.first()
             && let Some(layout) = &self.layout
-            && let Some(placement) = layout.pages.iter().find(|p| p.page == hit.page)
+            && let Some(placement) = layout.placement(hit.page)
         {
             let rect = rect.rotated(self.tabs[self.active].view.rotation);
             let y = placement.y + (rect.y + rect.height / 2.0) * placement.height;
@@ -2025,7 +2132,7 @@ impl Application {
         ) else {
             return;
         };
-        let Some(page) = layout.pages.iter().find(|p| p.page == anchor.page) else {
+        let Some(page) = layout.placement(anchor.page) else {
             return;
         };
         self.zoom_around(
@@ -2040,14 +2147,12 @@ impl Application {
         let Some(layout) = &self.layout else {
             return;
         };
-        let Some(placement) = layout
-            .pages
-            .iter()
-            .find(|p| x >= p.x && x <= p.x + p.width && y >= p.y && y <= p.y + p.height)
-        else {
+        let Some(placement) = layout.nearest_page((x, y)) else {
             return;
         };
         let page = placement.page;
+        let x = x.clamp(placement.x, placement.x + placement.width);
+        let y = y.clamp(placement.y, placement.y + placement.height);
         let relative_x = (x - placement.x) / placement.width;
         let relative_y = (y - placement.y) / placement.height;
         let old_x = ui.get_scroll_x();
@@ -2055,7 +2160,7 @@ impl Application {
         self.tabs[self.active].view.zoom = Zoom::Scale((layout.scale * factor).clamp(0.1, 6.0));
         self.relayout(ui, false);
         if let Some(layout) = &self.layout
-            && let Some(placement) = layout.pages.iter().find(|p| p.page == page)
+            && let Some(placement) = layout.placement(page)
         {
             ui.set_scroll_x(anchored_scroll(
                 old_x,
@@ -2076,6 +2181,10 @@ impl Application {
     }
 
     fn request_visible(&mut self, ui: &Workspace) {
+        self.request_visible_with_target(ui, None);
+    }
+
+    fn request_visible_with_target(&mut self, ui: &Workspace, requested_page: Option<usize>) {
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
@@ -2140,7 +2249,9 @@ impl Application {
             );
             self.render_window = window;
         }
+        let viewport = (-ui.get_scroll_x(), -offset, ui.get_viewport_width(), height);
         let mut keys = Vec::new();
+        let mut overscan_keys = Vec::new();
         for placement in visible {
             let width = ((placement.width * scale / 64.0).ceil() as i32 * 64).clamp(64, 3072);
             let key = RenderKey {
@@ -2151,15 +2262,20 @@ impl Application {
                 thumbnail: false,
                 region: None,
             };
-            if self.frames.get(&placement.page) != Some(&key) {
+            if self.frames.get(&placement.page) == Some(&key) {
+                continue;
+            }
+            if requested_page == Some(placement.page) {
+                // In a zoomed spread, the requested page may lie outside the
+                // horizontal viewport. Submit it before other pages and details.
+                keys.insert(0, key);
+            } else if placement.intersects_viewport(viewport) {
                 keys.push(key);
+            } else {
+                overscan_keys.push(key);
             }
         }
-        let detail_plan = crate::raster_tiles::plan(
-            candidates,
-            (-ui.get_scroll_x(), -offset, ui.get_viewport_width(), height),
-            scale,
-        );
+        let detail_plan = crate::raster_tiles::plan(candidates, viewport, scale);
         let detail_keys: Vec<_> = detail_plan
             .iter()
             .map(|p| RenderKey {
@@ -2206,11 +2322,15 @@ impl Application {
                 .filter(|key| !self.detail_images.contains_key(key))
                 .cloned(),
         );
+        // A complex adjoining page can take longer to render than the newly
+        // requested page. Prefetch it after the viewport and its detail tiles.
+        keys.extend(overscan_keys);
         if ui.get_sidebar_visible() && ui.get_sidebar_tab() == 0 {
-            let first = (ui.get_sidebar_offset().max(0.0) / 174.0) as usize;
-            let end = (first + (ui.get_sidebar_height().max(0.0) / 174.0).ceil() as usize + 2)
-                .min(tab.info.pages.len());
-            let visible: HashSet<_> = (first..end)
+            let stride = (ui.get_thumbnail_height() + ui.get_thumbnail_spacing()).max(1.0);
+            let first = (ui.get_sidebar_offset().max(0.0) / stride) as usize;
+            let end = (first + (ui.get_sidebar_height().max(0.0) / stride).ceil() as usize + 2)
+                .min(self.sidebar.row_count());
+            let visible: Vec<_> = (first..end)
                 .filter_map(|row| self.sidebar.row_data(row).map(|item| item.page as usize))
                 .collect();
             for &page in &visible {
@@ -2261,6 +2381,7 @@ impl Application {
 
     fn tick(&mut self, ui: &Workspace) {
         self.flush_search(ui);
+        self.flush_opens(ui);
         self.scroll_page_drag(ui);
         if let Some(error) = self
             .asset_usage
@@ -2336,6 +2457,7 @@ impl Application {
                     self.passwords.clear();
                     self.password_controls(ui);
                     self.opening.clear();
+                    self.deferred_opens.clear();
                     ui.set_busy(false);
                     ui.set_status(message.into());
                 }
@@ -2450,6 +2572,11 @@ impl Application {
                     let (marks, recovery_state, recovered_review) = if let Some((_, path, draft)) =
                         recovery
                     {
+                        // The open tab owns this checkpoint until its replacement
+                        // is saved. Keep the disk copy but stop offering it again.
+                        self.recovery_candidates
+                            .retain(|candidate| candidate.path != path);
+                        self.recovery_controls(ui);
                         let mut previews = HashMap::new();
                         let items = draft
                             .marks
@@ -2580,10 +2707,7 @@ impl Application {
                     let image = slint::Image::from_rgba8(buffer);
                     if key.thumbnail {
                         if ui.get_sidebar_tab() == 0
-                            && let Some(row) = self
-                                .sidebar
-                                .iter()
-                                .position(|item| item.page as usize == key.page)
+                            && let Some(row) = self.thumbnail_row(key.page)
                             && let Some(mut data) = self.sidebar.row_data(row)
                         {
                             data.bitmap = image;
@@ -2632,6 +2756,7 @@ impl Application {
                     if token != self.worker.search_token.load(Ordering::Relaxed) {
                         continue;
                     }
+                    self.search_in_progress = false;
                     if let Some(tab) = self.tabs.get_mut(self.active).filter(|t| t.info.id == id) {
                         tab.hits = hits;
                         tab.search_truncated = truncated;
@@ -2770,17 +2895,7 @@ impl Application {
                     (ui.get_scroll_x(), ui.get_scroll_y()),
                 )
             });
-            self.relayout(ui, false);
-            if let Some((x, y)) = anchor.and_then(|anchor| {
-                self.layout.as_ref()?.restore_viewport_anchor(
-                    anchor,
-                    (ui.get_viewport_width(), ui.get_viewport_height()),
-                )
-            }) {
-                ui.set_scroll_x(x);
-                ui.set_scroll_y(y);
-            }
-            self.refresh_markers(ui);
+            self.relayout_at_anchor(ui, anchor);
         }
         let tab_width = ui.get_tab_strip_width() as i32;
         if !self.tabs.is_empty()
@@ -2869,10 +2984,8 @@ impl Application {
                 .unwrap_or_default()
                 .to_string_lossy()
         );
-        let Some(mut destination) = rfd::FileDialog::new()
-            .add_filter("PDF document", &["pdf"])
-            .set_file_name(filename)
-            .save_file()
+        let Some(mut destination) =
+            edited_pdf_dialog(&tab.info.path, "PDF document", &filename).save_file()
         else {
             return;
         };
@@ -2942,6 +3055,26 @@ impl Application {
     }
 }
 
+fn edited_pdf_dialog(source: &Path, filter: &str, filename: &str) -> rfd::FileDialog {
+    let dialog = rfd::FileDialog::new()
+        .add_filter(filter, &["pdf"])
+        .set_file_name(filename);
+    let Some(directory) = source.parent().filter(|directory| directory.is_absolute()) else {
+        return dialog;
+    };
+    #[cfg(windows)]
+    {
+        // The native dialog requires a shell path. Preserve the leading
+        // separators on a canonical UNC path before handing it to rfd.
+        match crate::assembly::path_string(directory) {
+            Ok(directory) => dialog.set_directory(directory.as_ref()),
+            Err(_) => dialog,
+        }
+    }
+    #[cfg(not(windows))]
+    dialog.set_directory(directory)
+}
+
 fn confirm_unencrypted_copy() -> bool {
     rfd::MessageDialog::new().set_title("Save an unencrypted edited copy?")
         .set_description("This PDF was opened with a password. The edited copy will not require that password. The encrypted source remains unchanged.")
@@ -2992,7 +3125,7 @@ impl Application {
         let mut tiles = Vec::new();
         if let (Some(tab), Some(layout)) = (self.tabs.get(self.active), &self.layout) {
             for (index, mark) in tab.marks.items.iter().enumerate() {
-                let Some(page) = layout.pages.iter().find(|p| p.page == mark.placement.page) else {
+                let Some(page) = layout.placement(mark.placement.page) else {
                     continue;
                 };
                 if !page.near_viewport(ui.get_scroll_y(), ui.get_viewport_height()) {
@@ -3193,7 +3326,7 @@ impl Application {
         let Some(mark) = tab.marks.selected.and_then(|i| tab.marks.items.get(i)) else {
             return;
         };
-        let Some(page) = layout.pages.iter().find(|p| p.page == mark.placement.page) else {
+        let Some(page) = layout.placement(mark.placement.page) else {
             return;
         };
         let size = tab.info.pages[page.page];
@@ -3289,10 +3422,8 @@ impl Application {
                 .unwrap_or_default()
                 .to_string_lossy()
         );
-        let Some(mut destination) = rfd::FileDialog::new()
-            .add_filter("PDF document", &["pdf"])
-            .set_file_name(filename)
-            .save_file()
+        let Some(mut destination) =
+            edited_pdf_dialog(&tab.info.path, "PDF document", &filename).save_file()
         else {
             return;
         };
@@ -3527,11 +3658,22 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
     callback!(on_update_remark, |state, window| {
         state.update_remark(&window);
     });
+    ui.on_start_remark_placement({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(window) = weak.upgrade() {
+                Application::clear_remark_selection(&window);
+            }
+        }
+    });
     callback!(on_new_revision, |state, window| {
         state.new_revision(&window);
     });
     callback!(on_filter_reviews, |state, window, index| {
         state.filter_reviews(&window, index);
+    });
+    callback!(on_show_remarks, |state, window, visible| {
+        state.show_remarks(&window, visible);
     });
     callback!(on_select_remark, |state, window, index, remove| {
         state.select_remark(&window, index.max(0) as usize, remove);
@@ -3629,15 +3771,12 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         state.zoom_around(&window, factor, x, y);
     });
     callback!(on_fit, |state, window, mode| {
-        let active = state.active;
-        if let Some(tab) = state.tabs.get_mut(active) {
-            tab.view.zoom = match mode {
-                1 => Zoom::FitWidth,
-                2 => Zoom::FitPage,
-                _ => Zoom::Scale(1.0),
-            };
-            state.relayout(&window, true);
-        }
+        let zoom = match mode {
+            1 => Zoom::FitWidth,
+            2 => Zoom::FitPage,
+            _ => Zoom::Scale(1.0),
+        };
+        state.fit(&window, zoom);
     });
     callback!(on_rotate, |state, window| {
         let active = state.active;
@@ -3667,6 +3806,9 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         } else {
             state.search(&window, query.to_string());
         }
+    });
+    callback!(on_cancel_search, |state, window| {
+        state.cancel_search(&window);
     });
     callback!(on_next_result, |state, window, direction| {
         state.next_result(&window, direction);
@@ -3700,7 +3842,8 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
                                x1,
                                y1,
                                complete| {
-        state.select_text(&window, page.max(0) as usize, (x0, y0), (x1, y1), complete);
+        let page = page.max(0) as usize;
+        state.handle_page_selection(&window, page, (x0, y0), (x1, y1), complete);
     });
     callback!(on_select_page_text, |state, window| {
         if let Some(page) = state.tabs.get(state.active).map(|t| t.view.page) {

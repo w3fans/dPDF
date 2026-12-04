@@ -245,8 +245,8 @@ pub fn source_from_rgba(width: u32, height: u32, bytes: Vec<u8>) -> Result<MarkS
 
 pub fn read_image(path: &Path) -> Result<MarkSource> {
     let mut bytes = Vec::new();
-    std::fs::File::open(path)?
-        .take(crate::imaging::MAX_INPUT + 1)
+    let (file, _) = crate::storage::open_regular_input(path, "Mark input")?;
+    file.take(crate::imaging::MAX_INPUT + 1)
         .read_to_end(&mut bytes)?;
     if bytes.len() as u64 > crate::imaging::MAX_INPUT {
         bail!("Signature/stamp image exceeds 64 MiB");
@@ -529,15 +529,18 @@ pub struct LibraryScan {
 }
 
 pub fn scan(root: &Path) -> Result<LibraryScan> {
-    if !root.exists() {
-        return Ok(LibraryScan {
-            assets: vec![],
-            warnings: vec![],
-        });
-    }
+    let entries = match std::fs::read_dir(root) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(LibraryScan {
+                assets: vec![],
+                warnings: vec![],
+            });
+        }
+        entries => entries.with_context(|| format!("Read mark library {}", root.display()))?,
+    };
     let mut assets = Vec::new();
     let mut warnings = Vec::new();
-    for entry in std::fs::read_dir(root)? {
+    for entry in entries {
         let entry = entry?;
         let id = entry.file_name().to_string_lossy().into_owned();
         if !entry.file_type()?.is_dir() || validate_id(&id).is_err() {
@@ -651,18 +654,51 @@ pub fn run_cli(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<()>
 }
 
 fn read_settings(path: Option<PathBuf>) -> Result<Cleanup> {
+    const MAX_SETTINGS: usize = 65_536;
     let Some(path) = path else {
         return Ok(Cleanup::default());
     };
-    if std::fs::metadata(&path)?.len() > 65_536 {
+    let mut bytes = Vec::new();
+    let (file, _) = crate::storage::open_regular_input(&path, "Mark input")?;
+    file.take(MAX_SETTINGS as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > MAX_SETTINGS {
         bail!("Cleanup settings are too large");
     }
-    Ok(serde_json::from_slice(&std::fs::read(path)?)?)
+    Ok(serde_json::from_slice(&bytes)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_mark_library_is_empty_but_unreadable_roots_are_errors() {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path().join("marks");
+        let empty = scan(&root).unwrap();
+        assert!(empty.assets.is_empty() && empty.warnings.is_empty());
+        std::fs::write(&root, b"regular file").unwrap();
+        assert!(
+            scan(&root)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("Read mark library")
+        );
+
+        #[cfg(unix)]
+        {
+            let looped = temporary.path().join("loop");
+            std::os::unix::fs::symlink("loop", &looped).unwrap();
+            assert!(
+                scan(&looped)
+                    .err()
+                    .unwrap()
+                    .to_string()
+                    .contains("Read mark library")
+            );
+        }
+    }
 
     #[test]
     fn concurrent_usage_and_size_updates_preserve_assets_and_future_metadata() {
