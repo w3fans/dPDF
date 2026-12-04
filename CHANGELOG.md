@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reject non-regular mark inputs and bound reads of cleanup settings.
 - Enforce the preferences file size limit during reading.
 - Reject non-regular PDF input paths before they can block the reader.
 - Retry queued PDF opens in order when the reader worker is busy.
