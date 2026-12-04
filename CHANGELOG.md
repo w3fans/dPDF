@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Refuse benchmark report destinations that identify an input fixture, executable, engine or measurement receipt.
+
+- Keep measurements exactly at the reviewed performance tolerance eligible.
+
+- Verify replaced-page geometry, text, bookmarks and source integrity with the portable PDF fixtures.
+
+- Require the executed check records and logs when qualifying a hosted validation report.
+
+- Provide public dPDF engineering contracts, regression verification and original portable PDF fixtures.
+
 - Keep selected remark text separate from new remark placement.
 - Reject benchmark report paths that identify a measured executable or PDFium library.
 - Reopen reviews when another PDF editor stores review metadata indirectly or clears page annotations.
