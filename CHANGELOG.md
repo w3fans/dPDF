@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Keep long native print jobs from exceeding the reader's print receipt limit.
+
+- Look up page positions directly when drawing review remarks, marks, and text selection.
+
+- Look up Find highlights by visible page when scrolling through large search result sets.
+
+- Limit single-page and facing-page layout work to the displayed pages in long PDFs.
+
 ## 0.1.65 - 2026-12-04 - Development preview
 
 - Preserve the active document's selection and draft input when closing another tab.

@@ -123,6 +123,13 @@ pub struct SearchHit {
     pub bounds: Vec<NormalizedRect>,
 }
 
+/// Return the global indices for a page in the PDF worker's page-ordered hits.
+pub fn search_hit_range(hits: &[SearchHit], page: usize) -> std::ops::Range<usize> {
+    let first = hits.partition_point(|hit| hit.page < page);
+    let count = hits[first..].partition_point(|hit| hit.page == page);
+    first..first + count
+}
+
 /// Keep a document point at the same viewport position, clamping at document edges.
 pub fn anchored_scroll(
     old_scroll: f32,
@@ -213,6 +220,13 @@ pub struct ViewportAnchor {
 }
 
 impl Layout {
+    pub fn placement(&self, page: usize) -> Option<&PagePlacement> {
+        // Layouts contain a consecutive range of document pages. In single
+        // and facing modes, that range can start after page zero.
+        let index = page.checked_sub(self.pages.first()?.page)?;
+        self.pages.get(index)
+    }
+
     pub fn scroll_for_page_jump(&self, view: &ViewState, width: f32) -> (f32, f32) {
         match view.mode {
             ViewMode::Continuous => self.pages.get(view.page).map_or((0.0, 0.0), |page| {
@@ -310,7 +324,7 @@ impl Layout {
         anchor: ViewportAnchor,
         viewport: (f32, f32),
     ) -> Option<(f32, f32)> {
-        let page = self.pages.iter().find(|p| p.page == anchor.page)?;
+        let page = self.placement(anchor.page)?;
         let x = anchor.screen_fraction.0 * viewport.0 - page.x - anchor.page_point.0 * page.width;
         let y = anchor.screen_fraction.1 * viewport.1 - page.y - anchor.page_point.1 * page.height;
         Some((
@@ -330,7 +344,17 @@ pub fn page_layout(sizes: &[PageSize], view: &ViewState, width: f32, height: f32
         };
     }
     let page = view.page.min(sizes.len() - 1);
-    let rotated: Vec<_> = sizes
+    let first = match view.mode {
+        ViewMode::Single => page,
+        ViewMode::Continuous => 0,
+        ViewMode::Facing => page / 2 * 2,
+    };
+    let end = match view.mode {
+        ViewMode::Single => first + 1,
+        ViewMode::Continuous => sizes.len(),
+        ViewMode::Facing => (first + 2).min(sizes.len()),
+    };
+    let rotated: Vec<_> = sizes[first..end]
         .iter()
         .map(|p| {
             let (w, h) = if view.rotation % 2 == 1 {
@@ -342,15 +366,10 @@ pub fn page_layout(sizes: &[PageSize], view: &ViewState, width: f32, height: f32
             (w.max(1.0) * 96.0 / 72.0, h.max(1.0) * 96.0 / 72.0)
         })
         .collect();
-    let first = if view.mode == ViewMode::Facing {
-        page / 2 * 2
-    } else {
-        page
-    };
-    let (mut base_w, mut base_h) = rotated[first];
-    if view.mode == ViewMode::Facing && first + 1 < sizes.len() {
-        base_w += rotated[first + 1].0;
-        base_h = base_h.max(rotated[first + 1].1);
+    let (mut base_w, mut base_h) = rotated[page - first];
+    if view.mode == ViewMode::Facing && rotated.len() == 2 {
+        base_w = rotated[0].0 + rotated[1].0;
+        base_h = rotated[0].1.max(rotated[1].1);
     }
     let facing_gap = if view.mode == ViewMode::Facing {
         PAGE_GAP
@@ -363,25 +382,21 @@ pub fn page_layout(sizes: &[PageSize], view: &ViewState, width: f32, height: f32
         Zoom::FitPage => fit_w.min(((height - PAGE_GAP * 2.0) / base_h).max(0.05)),
         Zoom::Scale(s) => s.clamp(0.1, 6.0),
     };
-    let indices: Vec<usize> = match view.mode {
-        ViewMode::Single => vec![page],
-        ViewMode::Continuous => (0..sizes.len()).collect(),
-        ViewMode::Facing => (first..(first + 2).min(sizes.len())).collect(),
-    };
     let widest = if view.mode == ViewMode::Facing {
         base_w * scale + facing_gap
     } else {
-        indices
+        rotated
             .iter()
-            .map(|i| rotated[*i].0 * scale)
+            .map(|(width, _)| width * scale)
             .fold(0.0, f32::max)
     };
     let canvas_w = width.max(widest + 2.0 * PAGE_GAP);
     let mut x = (canvas_w - widest) / 2.0;
     let mut y = PAGE_GAP;
-    let mut pages = Vec::with_capacity(indices.len());
-    for i in indices {
-        let (w, h) = (rotated[i].0 * scale, rotated[i].1 * scale);
+    let mut pages = Vec::with_capacity(rotated.len());
+    for (offset, (w, h)) in rotated.into_iter().enumerate() {
+        let i = first + offset;
+        let (w, h) = (w * scale, h * scale);
         pages.push(PagePlacement {
             page: i,
             x: if view.mode == ViewMode::Facing {
@@ -415,6 +430,61 @@ pub fn page_layout(sizes: &[PageSize], view: &ViewState, width: f32, height: f32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_highlight_lookup_keeps_global_hit_indices() {
+        let hits: Vec<_> = (0..10_000)
+            .map(|index| SearchHit {
+                page: 1 + (index / 4) * 2,
+                bounds: vec![],
+            })
+            .collect();
+        assert_eq!(search_hit_range(&hits, 0), 0..0);
+        assert_eq!(search_hit_range(&hits, 1), 0..4);
+        assert_eq!(search_hit_range(&hits, 2), 4..4);
+        assert_eq!(search_hit_range(&hits, 2501), 5000..5004);
+        assert_eq!(search_hit_range(&hits, 4999), 9996..10_000);
+        assert_eq!(search_hit_range(&hits, usize::MAX), 10_000..10_000);
+        assert_eq!(search_hit_range(&[], 3), 0..0);
+    }
+
+    #[test]
+    fn placement_looks_up_document_pages_in_each_layout_mode() {
+        let sizes = vec![
+            PageSize {
+                width: 612.0,
+                height: 792.0,
+            };
+            1_001
+        ];
+        let mut view = ViewState {
+            page: 997,
+            mode: ViewMode::Single,
+            ..Default::default()
+        };
+        assert!(page_layout(&[], &view, 800.0, 600.0).placement(0).is_none());
+        for (mode, first, last) in [
+            (ViewMode::Single, 997, 997),
+            (ViewMode::Facing, 996, 997),
+            (ViewMode::Continuous, 0, 1_000),
+        ] {
+            view.mode = mode;
+            let layout = page_layout(&sizes, &view, 800.0, 600.0);
+            for page in 0..=sizes.len() {
+                assert_eq!(
+                    layout.placement(page).map(|placement| placement.page),
+                    (first..=last).contains(&page).then_some(page)
+                );
+            }
+        }
+        view.page = 1_000;
+        view.mode = ViewMode::Facing;
+        let layout = page_layout(&sizes, &view, 800.0, 600.0);
+        assert_eq!(layout.placement(1_000).unwrap().page, 1_000);
+        assert!(layout.placement(999).is_none());
+        assert!(layout.placement(1_001).is_none());
+    }
+
     #[test]
     fn viewport_anchor_survives_reflow_and_clamps_at_document_edges() {
         for mode in [ViewMode::Single, ViewMode::Continuous, ViewMode::Facing] {
@@ -629,6 +699,54 @@ mod tests {
 
         view.page = 0;
         assert_eq!(zoomed.scroll_for_page_jump(&view, width), (0.0, 0.0));
+    }
+
+    #[test]
+    fn late_single_and_facing_pages_use_only_the_displayed_geometry() {
+        let mut pages = vec![
+            PageSize {
+                width: 1440.0,
+                height: 900.0,
+            };
+            999
+        ];
+        pages.extend([
+            PageSize {
+                width: 600.0,
+                height: 300.0,
+            },
+            PageSize {
+                width: 450.0,
+                height: 300.0,
+            },
+        ]);
+        let mut view = ViewState {
+            page: 999,
+            rotation: 1,
+            zoom: Zoom::Scale(1.0),
+            ..Default::default()
+        };
+        let single = page_layout(&pages, &view, 500.0, 900.0);
+        let selected = &single.pages[0];
+        assert_eq!(
+            (selected.page, selected.width, selected.height),
+            (999, 400.0, 800.0)
+        );
+        assert_eq!(single.width, 500.0);
+
+        view.mode = ViewMode::Facing;
+        let spread = page_layout(&pages, &view, 500.0, 900.0);
+        assert_eq!(spread.pages.len(), 2);
+        assert_eq!(spread.pages[0].page, 998);
+        assert_eq!(spread.pages[1].page, 999);
+        assert_eq!(spread.pages[1].height, 800.0);
+
+        view.page = 1000;
+        let last = page_layout(&pages, &view, 500.0, 900.0);
+        assert_eq!(last.pages.len(), 1);
+        assert_eq!(last.pages[0].page, 1000);
+        assert_eq!(last.pages[0].height, 600.0);
+        assert_eq!(last.width, 500.0);
     }
 
     #[test]
