@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use valid proportional default dimensions when a tall stamp or signature is opened in the mark studio.
+
 - Reject invalid dimensions before adjusting a stamp or signature with its aspect ratio locked.
 
 ## 0.1.69 - 2026-12-04 - Development preview
