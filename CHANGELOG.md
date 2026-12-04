@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Keep the reader responsive when the preferences path is a special file.
+- Report errors opening the mark library instead of showing an empty list.
+- Reject non-regular mark inputs and bound reads of cleanup settings.
+- Enforce the preferences file size limit during reading.
 - Reject non-regular PDF input paths before they can block the reader.
 - Retry queued PDF opens in order when the reader worker is busy.
 
