@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject invalid dimensions before adjusting a stamp or signature with its aspect ratio locked.
+
 ## 0.1.69 - 2026-12-04 - Development preview
 
 - Keep selected remark text separate from new remark placement.
