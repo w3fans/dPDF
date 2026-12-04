@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reopen reviews when another PDF editor stores review metadata indirectly or clears page annotations.
 - Stop offering a recovery checkpoint after opening its draft in a tab.
 
 ## 0.1.68 - 2026-12-04 - Development preview
