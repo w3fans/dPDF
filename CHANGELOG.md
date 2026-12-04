@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Preserve the active document's selection and draft input when closing another tab.
 - Start page, signature, stamp and review copy dialogs in the source PDF folder.
 
 ## 0.1.64 - 2026-12-03 - Development preview
