@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reject non-regular PDF input paths before they can block the reader.
+- Retry queued PDF opens in order when the reader worker is busy.
+
 ## 0.1.66 - 2026-12-04 - Development preview
 
 - Keep long native print jobs from exceeding the reader's print receipt limit.

@@ -186,6 +186,29 @@ def main():
             x.wait_title(window,str(paths[-1])+' — dPDF',process)
             assert digests==[hashlib.sha256(p.read_bytes()).digest() for p in paths]
             print('PASS: native XDND hover/cancel and multiple Unicode file drops open separate keyboard-switchable tabs without modifying generated inputs')
+
+            payload = sample.make_pdf(1)
+            pipe = args.folder / 'No writer.pdf'
+            after_pipe = args.folder / 'Regular PDF after pipe.pdf'
+            os.mkfifo(pipe)
+            after_pipe.write_bytes(payload)
+            x.drop(window, [pipe, after_pipe])
+            x.wait_title(window, str(after_pipe) + ' — dPDF', process)
+            assert after_pipe.read_bytes() == payload
+            print('PASS: a no-writer FIFO does not block the next PDF in a native drop')
+
+            # Use enough small PDFs to exhaust the 64-command channel on a
+            # fast worker and still finish the native tab-order replay promptly.
+            batch = [args.folder / f'Batch {index:03}.pdf' for index in range(180)]
+            for path in batch:
+                path.write_bytes(payload)
+            x.drop(window, batch)
+            x.wait_title(window, str(batch[-1]) + ' — dPDF', process)
+            for path in [*paths, after_pipe, *batch]:
+                x.next_tab(window)
+                x.wait_title(window, str(path) + ' — dPDF', process)
+            assert all(path.read_bytes() == payload for path in batch)
+            print('PASS: a native drop of 180 PDFs opens every tab in order without changing its input')
         except Exception:
             print((args.folder/'reader.log').read_text(errors='replace')[-2000:]);raise
         finally:
