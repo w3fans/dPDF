@@ -3,6 +3,10 @@
 ## Unreleased
 
 - Preserve the active document's selection and draft input when closing another tab.
+- Start page, signature, stamp and review copy dialogs in the source PDF folder.
+- Reveal the requested page when jumping within a document with mixed page widths in Continuous view.
+- Update thumbnails directly in normal page order and request them in sidebar order.
+- Skip broken bookmarks that target pages outside the open PDF.
 
 ## 0.1.64 - 2026-12-03 - Development preview
 

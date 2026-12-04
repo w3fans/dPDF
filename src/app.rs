@@ -16,7 +16,7 @@ use slint::{ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecM
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet, VecDeque},
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::atomic::Ordering,
     time::{Duration, Instant},
@@ -589,11 +589,7 @@ impl Application {
                 .unwrap_or_default()
                 .to_string_lossy()
         );
-        if let Some(path) = rfd::FileDialog::new()
-            .add_filter("PDF", &["pdf"])
-            .set_file_name(name)
-            .save_file()
-        {
+        if let Some(path) = edited_pdf_dialog(&tab.info.path, "PDF", &name).save_file() {
             let mode = match ui.get_review_export() {
                 0 => crate::review::ExportMode::Visible,
                 1 => crate::review::ExportMode::Current,
@@ -1498,13 +1494,10 @@ impl Application {
                 && ui.get_sidebar_tab() == 0
                 && ui.get_sidebar_height() > 1.0
             {
-                let row = self
-                    .sidebar
-                    .iter()
-                    .position(|item| item.page as usize == tab.view.page)
-                    .unwrap_or(tab.view.page);
-                let top = row as f32 * 174.0;
-                let bottom = top + 168.0;
+                let row = self.thumbnail_row(tab.view.page).unwrap_or(tab.view.page);
+                let height = ui.get_thumbnail_height();
+                let top = row as f32 * (height + ui.get_thumbnail_spacing());
+                let bottom = top + height;
                 let offset = ui.get_sidebar_offset();
                 if top < offset {
                     ui.set_sidebar_y(-top);
@@ -1515,11 +1508,24 @@ impl Application {
         }
     }
 
-    fn clear_thumbnail_bitmap(&self, page: usize) {
-        if let Some(row) = self
+    fn thumbnail_row(&self, page: usize) -> Option<usize> {
+        // Normally the source page number is also its row. The rearrangement
+        // preview can move it to a different row without changing its identity.
+        if self
             .sidebar
-            .iter()
-            .position(|item| item.page as usize == page)
+            .row_data(page)
+            .is_some_and(|item| item.page as usize == page)
+        {
+            Some(page)
+        } else {
+            self.sidebar
+                .iter()
+                .position(|item| item.page as usize == page)
+        }
+    }
+
+    fn clear_thumbnail_bitmap(&self, page: usize) {
+        if let Some(row) = self.thumbnail_row(page)
             && let Some(mut item) = self.sidebar.row_data(row)
         {
             item.bitmap = Default::default();
@@ -2261,10 +2267,11 @@ impl Application {
         // requested page. Prefetch it after the viewport and its detail tiles.
         keys.extend(overscan_keys);
         if ui.get_sidebar_visible() && ui.get_sidebar_tab() == 0 {
-            let first = (ui.get_sidebar_offset().max(0.0) / 174.0) as usize;
-            let end = (first + (ui.get_sidebar_height().max(0.0) / 174.0).ceil() as usize + 2)
-                .min(tab.info.pages.len());
-            let visible: HashSet<_> = (first..end)
+            let stride = (ui.get_thumbnail_height() + ui.get_thumbnail_spacing()).max(1.0);
+            let first = (ui.get_sidebar_offset().max(0.0) / stride) as usize;
+            let end = (first + (ui.get_sidebar_height().max(0.0) / stride).ceil() as usize + 2)
+                .min(self.sidebar.row_count());
+            let visible: Vec<_> = (first..end)
                 .filter_map(|row| self.sidebar.row_data(row).map(|item| item.page as usize))
                 .collect();
             for &page in &visible {
@@ -2634,10 +2641,7 @@ impl Application {
                     let image = slint::Image::from_rgba8(buffer);
                     if key.thumbnail {
                         if ui.get_sidebar_tab() == 0
-                            && let Some(row) = self
-                                .sidebar
-                                .iter()
-                                .position(|item| item.page as usize == key.page)
+                            && let Some(row) = self.thumbnail_row(key.page)
                             && let Some(mut data) = self.sidebar.row_data(row)
                         {
                             data.bitmap = image;
@@ -2914,10 +2918,8 @@ impl Application {
                 .unwrap_or_default()
                 .to_string_lossy()
         );
-        let Some(mut destination) = rfd::FileDialog::new()
-            .add_filter("PDF document", &["pdf"])
-            .set_file_name(filename)
-            .save_file()
+        let Some(mut destination) =
+            edited_pdf_dialog(&tab.info.path, "PDF document", &filename).save_file()
         else {
             return;
         };
@@ -2985,6 +2987,26 @@ impl Application {
             ui.set_status("Submitting print job…".into());
         }
     }
+}
+
+fn edited_pdf_dialog(source: &Path, filter: &str, filename: &str) -> rfd::FileDialog {
+    let dialog = rfd::FileDialog::new()
+        .add_filter(filter, &["pdf"])
+        .set_file_name(filename);
+    let Some(directory) = source.parent().filter(|directory| directory.is_absolute()) else {
+        return dialog;
+    };
+    #[cfg(windows)]
+    {
+        // The native dialog requires a shell path. Preserve the leading
+        // separators on a canonical UNC path before handing it to rfd.
+        match crate::assembly::path_string(directory) {
+            Ok(directory) => dialog.set_directory(directory.as_ref()),
+            Err(_) => dialog,
+        }
+    }
+    #[cfg(not(windows))]
+    dialog.set_directory(directory)
 }
 
 fn confirm_unencrypted_copy() -> bool {
@@ -3334,10 +3356,8 @@ impl Application {
                 .unwrap_or_default()
                 .to_string_lossy()
         );
-        let Some(mut destination) = rfd::FileDialog::new()
-            .add_filter("PDF document", &["pdf"])
-            .set_file_name(filename)
-            .save_file()
+        let Some(mut destination) =
+            edited_pdf_dialog(&tab.info.path, "PDF document", &filename).save_file()
         else {
             return;
         };
