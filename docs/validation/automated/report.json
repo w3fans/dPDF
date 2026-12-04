@@ -3,9 +3,11 @@
   "source_commit": "5861cbf372353992fc6f6bd9a34a850afc3f93e1",
   "source_ref": "main",
   "lane": "hosted",
-  "status": "QUEUED",
+  "status": "CANCELLED",
   "checks": [],
   "run_attempt": "1",
-  "reported_at": "2026-12-04T09:59:23.163055+00:00",
-  "run_url": "https://github.com/w3fans/dPDF/actions/runs/47311383163"
+  "run_url": "https://github.com/w3fans/dPDF/actions/runs/47311383163",
+  "job_result": "cancelled",
+  "error": "Windows validation was cancelled before completion; partial checks do not qualify this commit",
+  "failure_logs": []
 }
