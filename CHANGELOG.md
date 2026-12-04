@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep selected remark text separate from new remark placement.
 - Reject benchmark report paths that identify a measured executable or PDFium library.
 - Reopen reviews when another PDF editor stores review metadata indirectly or clears page annotations.
 - Stop offering a recovery checkpoint after opening its draft in a tab.
