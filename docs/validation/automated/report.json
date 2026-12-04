@@ -1,11 +1,193 @@
 {
   "schema": 1,
-  "source_commit": "7e65b5e4cfb555a9a4949ecb8792778e6e975146",
-  "source_ref": "main",
   "lane": "hosted",
-  "status": "QUEUED",
-  "checks": [],
+  "runner_name": "GitHub Actions 1000006114",
+  "runner_environment": "github-hosted",
+  "source_ref": "main",
+  "source_commit": "7e65b5e4cfb555a9a4949ecb8792778e6e975146",
+  "status": "CANCELLED",
+  "checks": [
+    {
+      "name": "ci-contract",
+      "status": "PASS"
+    },
+    {
+      "name": "powershell-syntax",
+      "status": "PASS"
+    },
+    {
+      "name": "build",
+      "command": [
+        "powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "D:\\a\\dPDF\\dPDF\\source\\build.ps1",
+        "-Release",
+        "-ArtifactManifest",
+        "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dpdf-validation-r8io4v3a\\cargo-artifacts.jsonl"
+      ],
+      "status": "PASS",
+      "exit_code": 0,
+      "seconds": 223.016
+    },
+    {
+      "name": "unit-tests",
+      "command": [
+        "C:\\Users\\runneradmin\\.cargo\\bin\\cargo.exe",
+        "test",
+        "--locked",
+        "--release"
+      ],
+      "status": "PASS",
+      "exit_code": 0,
+      "seconds": 53.078
+    },
+    {
+      "name": "mark-metadata-contention",
+      "command": [
+        "C:\\hostedtoolcache\\windows\\Python\\3.12.10\\x64\\python.exe",
+        "D:\\a\\dPDF\\dPDF\\source\\scripts\\ci\\trace_mark_metadata.py",
+        "--cargo",
+        "C:\\Users\\runneradmin\\.cargo\\bin\\cargo.exe",
+        "--cases",
+        "32"
+      ],
+      "status": "PASS",
+      "exit_code": 0,
+      "seconds": 27.172
+    },
+    {
+      "name": "clippy",
+      "command": [
+        "C:\\Users\\runneradmin\\.cargo\\bin\\cargo.exe",
+        "clippy",
+        "--locked",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "status": "PASS",
+      "exit_code": 0,
+      "seconds": 26.235
+    },
+    {
+      "name": "format",
+      "command": [
+        "C:\\Users\\runneradmin\\.cargo\\bin\\cargo.exe",
+        "fmt",
+        "--check"
+      ],
+      "status": "PASS",
+      "exit_code": 0,
+      "seconds": 1.546
+    },
+    {
+      "name": "reader",
+      "command": [
+        "C:\\hostedtoolcache\\windows\\Python\\3.12.10\\x64\\python.exe",
+        "D:\\a\\dPDF\\dPDF\\source\\scripts\\check-reader.py",
+        "--binary",
+        "D:\\a\\_temp\\native-artifacts\\7e65b5e4cfb555a9a4949ecb8792778e6e975146\\c8dc4c02167663fa51580ff4f2d853ad2fc083137e13d877ca35ed06c36442c8\\a8825f6c12597e788c5cd47d5965727622aa8c00b03963bf3f27da98fda2d725\\dpdf.exe",
+        "--pdfium",
+        "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dpdf-validation-r8io4v3a\\runtime\\pdfium\\bin\\pdfium.dll"
+      ],
+      "status": "PASS",
+      "exit_code": 0,
+      "seconds": 1.438
+    },
+    {
+      "name": "pages",
+      "command": [
+        "C:\\hostedtoolcache\\windows\\Python\\3.12.10\\x64\\python.exe",
+        "D:\\a\\dPDF\\dPDF\\source\\scripts\\check-pages.py",
+        "--binary",
+        "D:\\a\\_temp\\native-artifacts\\7e65b5e4cfb555a9a4949ecb8792778e6e975146\\c8dc4c02167663fa51580ff4f2d853ad2fc083137e13d877ca35ed06c36442c8\\a8825f6c12597e788c5cd47d5965727622aa8c00b03963bf3f27da98fda2d725\\dpdf.exe",
+        "--pdfium",
+        "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dpdf-validation-r8io4v3a\\runtime\\pdfium\\bin\\pdfium.dll",
+        "--qpdf",
+        "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dpdf-validation-r8io4v3a\\runtime\\qpdf\\qpdf-12.4.2-msvc64\\bin\\qpdf.exe"
+      ],
+      "status": "PASS",
+      "exit_code": 0,
+      "seconds": 10.296
+    },
+    {
+      "name": "marks",
+      "command": [
+        "C:\\hostedtoolcache\\windows\\Python\\3.12.10\\x64\\python.exe",
+        "D:\\a\\dPDF\\dPDF\\source\\scripts\\check-marks.py",
+        "--binary",
+        "D:\\a\\_temp\\native-artifacts\\7e65b5e4cfb555a9a4949ecb8792778e6e975146\\c8dc4c02167663fa51580ff4f2d853ad2fc083137e13d877ca35ed06c36442c8\\a8825f6c12597e788c5cd47d5965727622aa8c00b03963bf3f27da98fda2d725\\dpdf.exe"
+      ],
+      "status": "PASS",
+      "exit_code": 0,
+      "seconds": 0.313
+    }
+  ],
   "run_attempt": "1",
-  "reported_at": "2026-12-04T08:18:45.645640+00:00",
-  "run_url": "https://github.com/w3fans/dPDF/actions/runs/47296389887"
+  "started_at": "2026-12-04T08:19:46.227679+00:00",
+  "run_url": "https://github.com/w3fans/dPDF/actions/runs/47296389887",
+  "unqualified": [
+    "physical printer output",
+    "manual pointer/clipboard interaction",
+    "installer and default-app integration",
+    "interactive windows, password/recovery UI and native print dialog"
+  ],
+  "desktop_context": {
+    "session_id": 2,
+    "station_visible": true,
+    "input_desktop_accessible": true
+  },
+  "runtimes": {
+    "pdfium": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dpdf-validation-r8io4v3a\\runtime\\pdfium\\bin\\pdfium.dll",
+    "pdfium_archive_sha256": "9a964261760cff52570aabf038ab346d3a5034dd8b30d0d5fe8861235d356b8b",
+    "qpdf": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dpdf-validation-r8io4v3a\\runtime\\qpdf\\qpdf-12.4.2-msvc64\\bin\\qpdf.exe",
+    "qpdf_archive_sha256": "db87077e683630c1217e0e8f9a20a9749d952ab676e881c3689187763a5de25d"
+  },
+  "toolchain": "cargo 1.100.1 (3acc79c0c 2026-11-05)\nrelease: 1.100.1\ncommit-hash: 3acc79c0c841844675bc53a605922dbfc441e750\ncommit-date: 2026-11-05\nhost: x86_64-pc-windows-msvc\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:Schannel)\nos: Windows 10.0.26100 (Windows 11 ServerDatacenter) [64-bit]\n",
+  "compiler": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-pc-windows-msvc\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+  "artifact_identity": {
+    "schema": 1,
+    "source_commit": "7e65b5e4cfb555a9a4949ecb8792778e6e975146",
+    "target": "x86_64-pc-windows-msvc",
+    "adapter_sha256": "cdf3420a06d13f17bc7201363b59e00df1a4f7e966ae027521e96e6a93fab606",
+    "profile": "release",
+    "compiler_sha256": "853dfc8bf80c70492df852b04753e21ee1c9be92f99cc19484496c28b30724d7",
+    "cargo_sha256": "5ce24eec781d31a1eec06d443f3615633ce255b762f9d8c5eb645b7f1796e53e",
+    "flags_sha256": "a02f7b7adf2937a71a276f239d8daeb8afc5958a4a67da4d7cc0e2945f5be926"
+  },
+  "artifact_reused": false,
+  "binary_sha256": "a8825f6c12597e788c5cd47d5965727622aa8c00b03963bf3f27da98fda2d725",
+  "active_check": "overlays",
+  "job_result": "cancelled",
+  "error": "Windows validation was cancelled before completion; partial checks do not qualify this commit",
+  "failure_logs": [
+    {
+      "name": "bootstrap",
+      "tail": "Running build\r\nRunning unit-tests\r\nRunning mark-metadata-contention\r\nRunning clippy\r\nRunning format\r\nRunning reader\r\nRunning pages\r\nRunning marks\r\nRunning overlays\r\n"
+    },
+    {
+      "name": "ci-contract",
+      "tail": "......Waiting for fixture file handles to close\r\n.....................\r\n----------------------------------------------------------------------\r\nRan 27 tests in 10.980s\r\n\r\nOK\r\n"
+    },
+    {
+      "name": "powershell-syntax",
+      "tail": "PASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\build.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\stage.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\register.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\harness\\scripts\\ci\\install-windows-runner.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\scripts\\windows-print-dialog.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\scripts\\windows-drop-source.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\build-msi.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\test-msi.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\package-preview.ps1\r\n"
+    },
+    {
+      "name": "toolchain",
+      "tail": "cargo 1.100.1 (3acc79c0c 2026-11-05)\nrelease: 1.100.1\ncommit-hash: 3acc79c0c841844675bc53a605922dbfc441e750\ncommit-date: 2026-11-05\nhost: x86_64-pc-windows-msvc\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:Schannel)\nos: Windows 10.0.26100 (Windows 11 ServerDatacenter) [64-bit]\n"
+    },
+    {
+      "name": "compiler",
+      "tail": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-pc-windows-msvc\nrelease: 1.100.1\nLLVM version: 23.1.5\n"
+    },
+    {
+      "name": "overlays",
+      "tail": "PASS: marked page 10 retains text; pages 1-9 keep exact raw streams and pixels\r\n"
+    }
+  ]
 }
