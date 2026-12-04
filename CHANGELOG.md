@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Limit single-page and facing-page layout work to the displayed pages in long PDFs.
+
 ## 0.1.65 - 2026-12-04 - Development preview
 
 - Preserve the active document's selection and draft input when closing another tab.
