@@ -1,5 +1,5 @@
 //! Local visual-signature/stamp assets. These images are not cryptographic signatures.
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, bail};
 use image::{DynamicImage, ImageEncoder, Rgba, RgbaImage};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -243,31 +243,10 @@ pub fn source_from_rgba(width: u32, height: u32, bytes: Vec<u8>) -> Result<MarkS
     })
 }
 
-fn open_mark_input(path: &Path) -> Result<std::fs::File> {
-    ensure!(
-        path.metadata()?.is_file(),
-        "Mark input must be a regular file"
-    );
-    let mut options = std::fs::File::options();
-    options.read(true);
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        // O_NONBLOCK prevents waiting if a FIFO replaces the checked path.
-        options.custom_flags(0x800);
-    }
-    let file = options.open(path)?;
-    ensure!(
-        file.metadata()?.is_file(),
-        "Mark input must be a regular file"
-    );
-    Ok(file)
-}
-
 pub fn read_image(path: &Path) -> Result<MarkSource> {
     let mut bytes = Vec::new();
-    open_mark_input(path)?
-        .take(crate::imaging::MAX_INPUT + 1)
+    let (file, _) = crate::storage::open_regular_input(path, "Mark input")?;
+    file.take(crate::imaging::MAX_INPUT + 1)
         .read_to_end(&mut bytes)?;
     if bytes.len() as u64 > crate::imaging::MAX_INPUT {
         bail!("Signature/stamp image exceeds 64 MiB");
@@ -680,9 +659,8 @@ fn read_settings(path: Option<PathBuf>) -> Result<Cleanup> {
         return Ok(Cleanup::default());
     };
     let mut bytes = Vec::new();
-    open_mark_input(&path)?
-        .take(MAX_SETTINGS as u64 + 1)
-        .read_to_end(&mut bytes)?;
+    let (file, _) = crate::storage::open_regular_input(&path, "Mark input")?;
+    file.take(MAX_SETTINGS as u64 + 1).read_to_end(&mut bytes)?;
     if bytes.len() > MAX_SETTINGS {
         bail!("Cleanup settings are too large");
     }

@@ -1,7 +1,6 @@
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::{
-    fs::File,
     io::Read,
     path::{Path, PathBuf},
 };
@@ -50,8 +49,8 @@ pub fn preferences_path() -> Option<PathBuf> {
 }
 
 pub fn load(path: &Path) -> Result<Preferences> {
-    let file = match File::open(path) {
-        Ok(file) => file,
+    let file = match crate::storage::open_regular_input(path, "Preferences input") {
+        Ok((file, _)) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Ok(Preferences::default());
         }
@@ -141,6 +140,16 @@ mod tests {
         let mut reader = std::io::repeat(b' ').take(MAX_PREFERENCES_BYTES + 42);
         assert!(read_preferences(&mut reader).is_err());
         assert_eq!(reader.limit(), 41);
+    }
+
+    #[test]
+    fn preferences_reject_a_directory_before_reading() {
+        let folder = tempfile::tempdir().unwrap();
+        let error = load(folder.path()).unwrap_err();
+        assert_eq!(
+            error.root_cause().to_string(),
+            "Preferences input must be a regular file"
+        );
     }
 
     #[test]

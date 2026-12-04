@@ -502,21 +502,7 @@ fn password_error(error: &PdfiumError) -> bool {
 
 fn read_document_snapshot(path: &Path) -> Result<Arc<Vec<u8>>> {
     let read = || -> Result<Vec<u8>> {
-        ensure!(
-            path.metadata()?.is_file(),
-            "PDF input must be a regular file"
-        );
-        let mut options = std::fs::OpenOptions::new();
-        options.read(true);
-        #[cfg(target_os = "linux")]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            // O_NONBLOCK prevents waiting on a FIFO substituted before open.
-            options.custom_flags(0x800);
-        }
-        let mut file = options.open(path)?;
-        let metadata = file.metadata()?;
-        ensure!(metadata.is_file(), "PDF input must be a regular file");
+        let (mut file, metadata) = crate::storage::open_regular_input(path, "PDF input")?;
         let mut bytes = Vec::new();
         bytes.try_reserve_exact(metadata.len().try_into()?)?;
         file.read_to_end(&mut bytes)?;

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep the reader responsive when the preferences path is a special file.
 - Report errors opening the mark library instead of showing an empty list.
 - Reject non-regular mark inputs and bound reads of cleanup settings.
 - Enforce the preferences file size limit during reading.
