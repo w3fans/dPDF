@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Stop offering a recovery checkpoint after opening its draft in a tab.
+
 ## 0.1.68 - 2026-12-04 - Development preview
 
 - Keep mark sizes exact when placing or moving them and accept valid edges in rotated views.
