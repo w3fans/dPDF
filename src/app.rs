@@ -16,7 +16,7 @@ use slint::{ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecM
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet, VecDeque},
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::atomic::Ordering,
     time::{Duration, Instant},
@@ -589,11 +589,7 @@ impl Application {
                 .unwrap_or_default()
                 .to_string_lossy()
         );
-        if let Some(path) = rfd::FileDialog::new()
-            .add_filter("PDF", &["pdf"])
-            .set_file_name(name)
-            .save_file()
-        {
+        if let Some(path) = edited_pdf_dialog(&tab.info.path, "PDF", &name).save_file() {
             let mode = match ui.get_review_export() {
                 0 => crate::review::ExportMode::Visible,
                 1 => crate::review::ExportMode::Current,
@@ -2910,10 +2906,8 @@ impl Application {
                 .unwrap_or_default()
                 .to_string_lossy()
         );
-        let Some(mut destination) = rfd::FileDialog::new()
-            .add_filter("PDF document", &["pdf"])
-            .set_file_name(filename)
-            .save_file()
+        let Some(mut destination) =
+            edited_pdf_dialog(&tab.info.path, "PDF document", &filename).save_file()
         else {
             return;
         };
@@ -2981,6 +2975,26 @@ impl Application {
             ui.set_status("Submitting print job…".into());
         }
     }
+}
+
+fn edited_pdf_dialog(source: &Path, filter: &str, filename: &str) -> rfd::FileDialog {
+    let dialog = rfd::FileDialog::new()
+        .add_filter(filter, &["pdf"])
+        .set_file_name(filename);
+    let Some(directory) = source.parent().filter(|directory| directory.is_absolute()) else {
+        return dialog;
+    };
+    #[cfg(windows)]
+    {
+        // The native dialog requires a shell path. Preserve the leading
+        // separators on a canonical UNC path before handing it to rfd.
+        match crate::assembly::path_string(directory) {
+            Ok(directory) => dialog.set_directory(directory.as_ref()),
+            Err(_) => dialog,
+        }
+    }
+    #[cfg(not(windows))]
+    dialog.set_directory(directory)
 }
 
 fn confirm_unencrypted_copy() -> bool {
@@ -3330,10 +3344,8 @@ impl Application {
                 .unwrap_or_default()
                 .to_string_lossy()
         );
-        let Some(mut destination) = rfd::FileDialog::new()
-            .add_filter("PDF document", &["pdf"])
-            .set_file_name(filename)
-            .save_file()
+        let Some(mut destination) =
+            edited_pdf_dialog(&tab.info.path, "PDF document", &filename).save_file()
         else {
             return;
         };

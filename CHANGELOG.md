@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Start page, signature, stamp and review copy dialogs in the source PDF folder.
+
 ## 0.1.64 - 2026-12-03 - Development preview
 
 - Show a direct Place button in the Marks picker when there is one saved signature or stamp.
