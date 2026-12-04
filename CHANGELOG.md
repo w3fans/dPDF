@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Report an invalid recovery storage path when deleting local drafts.
 - Show or hide remarks without applying unfinished edits to the revision filter.
 
 ## 0.1.67 - 2026-12-04 - Development preview
