@@ -1,11 +1,80 @@
 {
   "schema": 1,
-  "source_commit": "e728d0f1f8319d9cc0a6e2d0d9b13b7b1225dc69",
-  "source_ref": "main",
   "lane": "hosted",
-  "status": "QUEUED",
-  "checks": [],
+  "runner_name": "GitHub Actions 1000006230",
+  "runner_environment": "github-hosted",
+  "source_ref": "main",
+  "source_commit": "e728d0f1f8319d9cc0a6e2d0d9b13b7b1225dc69",
+  "status": "CANCELLED",
+  "checks": [
+    {
+      "name": "ci-contract",
+      "status": "PASS"
+    },
+    {
+      "name": "powershell-syntax",
+      "status": "PASS"
+    }
+  ],
   "run_attempt": "1",
-  "reported_at": "2026-12-04T09:55:59.223811+00:00",
-  "run_url": "https://github.com/w3fans/dPDF/actions/runs/47310971628"
+  "started_at": "2026-12-04T09:57:03.415316+00:00",
+  "run_url": "https://github.com/w3fans/dPDF/actions/runs/47310971628",
+  "unqualified": [
+    "physical printer output",
+    "manual pointer/clipboard interaction",
+    "installer and default-app integration",
+    "interactive windows, password/recovery UI and native print dialog"
+  ],
+  "desktop_context": {
+    "session_id": 2,
+    "station_visible": true,
+    "input_desktop_accessible": true
+  },
+  "runtimes": {
+    "pdfium": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dpdf-validation-ojbkybnx\\runtime\\pdfium\\bin\\pdfium.dll",
+    "pdfium_archive_sha256": "9a964261760cff52570aabf038ab346d3a5034dd8b30d0d5fe8861235d356b8b",
+    "qpdf": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dpdf-validation-ojbkybnx\\runtime\\qpdf\\qpdf-12.4.2-msvc64\\bin\\qpdf.exe",
+    "qpdf_archive_sha256": "db87077e683630c1217e0e8f9a20a9749d952ab676e881c3689187763a5de25d"
+  },
+  "toolchain": "cargo 1.100.1 (3acc79c0c 2026-11-05)\nrelease: 1.100.1\ncommit-hash: 3acc79c0c841844675bc53a605922dbfc441e750\ncommit-date: 2026-11-05\nhost: x86_64-pc-windows-msvc\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:Schannel)\nos: Windows 10.0.26100 (Windows 11 ServerDatacenter) [64-bit]\n",
+  "compiler": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-pc-windows-msvc\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+  "artifact_identity": {
+    "schema": 1,
+    "source_commit": "e728d0f1f8319d9cc0a6e2d0d9b13b7b1225dc69",
+    "target": "x86_64-pc-windows-msvc",
+    "adapter_sha256": "cdf3420a06d13f17bc7201363b59e00df1a4f7e966ae027521e96e6a93fab606",
+    "profile": "release",
+    "compiler_sha256": "853dfc8bf80c70492df852b04753e21ee1c9be92f99cc19484496c28b30724d7",
+    "cargo_sha256": "5ce24eec781d31a1eec06d443f3615633ce255b762f9d8c5eb645b7f1796e53e",
+    "flags_sha256": "a02f7b7adf2937a71a276f239d8daeb8afc5958a4a67da4d7cc0e2945f5be926"
+  },
+  "active_check": "build",
+  "job_result": "cancelled",
+  "error": "Windows validation was cancelled before completion; partial checks do not qualify this commit",
+  "failure_logs": [
+    {
+      "name": "bootstrap",
+      "tail": "Running build\r\n"
+    },
+    {
+      "name": "ci-contract",
+      "tail": "......Waiting for fixture file handles to close\r\n.....................\r\n----------------------------------------------------------------------\r\nRan 27 tests in 9.606s\r\n\r\nOK\r\n"
+    },
+    {
+      "name": "powershell-syntax",
+      "tail": "PASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\build.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\stage.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\register.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\harness\\scripts\\ci\\install-windows-runner.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\scripts\\windows-print-dialog.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\scripts\\windows-drop-source.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\build-msi.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\test-msi.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\package-preview.ps1\r\n"
+    },
+    {
+      "name": "toolchain",
+      "tail": "cargo 1.100.1 (3acc79c0c 2026-11-05)\nrelease: 1.100.1\ncommit-hash: 3acc79c0c841844675bc53a605922dbfc441e750\ncommit-date: 2026-11-05\nhost: x86_64-pc-windows-msvc\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:Schannel)\nos: Windows 10.0.26100 (Windows 11 ServerDatacenter) [64-bit]\n"
+    },
+    {
+      "name": "compiler",
+      "tail": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-pc-windows-msvc\nrelease: 1.100.1\nLLVM version: 23.1.5\n"
+    },
+    {
+      "name": "build",
+      "tail": "    Updating crates.io index\n Downloading crates ...\n  Downloaded adler2 v2.0.1\n  Downloaded error-code v3.4.0\n  Downloaded by_address v1.2.1\n  Downloaded equivalent v1.0.3\n  Downloaded arrayref v0.3.9\n  Downloaded serde_derive v1.0.229\n  Downloaded cfg_aliases v0.2.2\n  Downloaded shlex v1.3.0\n  Downloaded byteorder-lite v0.1.0\n  Downloaded glutin_wgl_sys v0.6.1\n  Downloaded float-cmp v0.9.0\n  Downloaded icu_locale_fallback_data v2.4.0\n  Downloaded cursor-icon v1.2.0\n  Downloaded form_urlencoded v1.2.3\n  Downloaded cfg-if v1.0.5\n  Downloaded field-offset v0.3.6\n  Downloaded dpi v0.1.2\n  Downloaded glutin_egl_sys v0.7.1\n  Downloaded const-field-offset v0.2.1\n  Downloaded const-field-offset-macro v0.2.1\n  Downloaded document-features v0.2.12\n  Downloaded heck v0.5.0\n  Downloaded scopeguard v1.2.0\n  Downloaded strict-num v0.1.1\n  Downloaded color_quant v1.1.0\n  Downloaded fax v0.2.7\n  Downloaded glutin-winit v0.5.0\n  Downloaded range-alloc v0.1.5\n  Downloaded unty v0.0.4\n  Downloaded windows-targets v0.52.6\n  Downloaded vecmath v1.0.0\n  Downloaded fastrand v2.5.0\n  Downloaded fdeflate v0.3.7\n  Downloaded windows-numerics v0.3.1\n  Downloaded anstyle v1.0.14\n  Downloaded bit-set v0.10.0\n  Downloaded bit-vec v0.9.1\n  Downloaded bytemuck_derive v1.12.1\n  Downloaded cexpr v0.6.0\n  Downloaded displaydoc v0.2.7\n  Downloaded either v1.19.0\n  Downloaded foldhash v0.2.0\n  Downloaded gl_generator v0.14.0\n  Downloaded icu_decimal_data v2.4.0\n  Downloaded smol_str v0.2.2\n  Downloaded unicode-vo v0.1.0\n  Downloaded windows-link v0.2.1\n  Downloaded data-url v0.3.2\n  Downloaded find-msvc-tools v0.1.15\n  Downloaded glob v0.3.4\n  Downloaded clru v0.6.3\n  Downloaded filetime v0.2.29\n  Downloaded icu_locale_fallback v2.4.0\n  Downloaded text-size v1.1.1\n  Downloaded htmlparser v0.2.1\n  Downloaded i-slint-core-macros v1.18.1\n  Downloaded windows-threading v0.2.1\n  Downloaded anyhow v1.0.104\n  Downloaded autocfg v1.5.1\n  Downloaded clipboard-win v5.4.3\n  Downloaded countme v3.0.1\n  Downloaded crossbeam-deque v0.8.8\n  Downloaded grid v1.0.1\n  Downloaded scoped-tls-hkt v0.1.5\n  Downloaded siphasher v1.0.4\n  Downloaded arrayvec v0.7.8\n  Downloaded byteorder v1.5.0\n  Downloaded critical-section v1.2.0\n  Downloaded crossbeam-utils v0.8.23\n  Downloaded font-types v0.12.7\n  Downloaded icu_decimal v2.4.0\n  Downloaded serde_spanned v1.1.2\n  Downloaded spin_on v0.1.1\n  Downloaded strum v0.28.0\n  Downloaded convert_case v0.10.0\n  Downloaded crossbeam-epoch v0.9.21\n  Downloaded gif v0.14.2\n  Downloaded half v2.7.1\n  Downloaded rowan v0.17.0\n  Downloaded wgpu-naga-bridge v30.0.1\n  Downloaded winapi-util v0.1.11\n  Downloaded arboard v3.7.0\n  Downloaded bitflags v2.13.2\n  Downloaded bytemuck v1.25.2\n  Downloaded clang-sys v1.9.1\n  Downloaded crc32fast v1.5.3\n  Downloaded fixed_decimal v0.7.3\n  Downloaded getrandom v0.4.3\n  Downloaded stable_deref_trait v1.2.1\n  Downloaded codespan-reporting v0.13.1\n  Downloaded gpu-allocator v0.28.0\n  Downloaded icu_plurals_data v2.4.0\n  Downloaded wgpu-core-deps-windows-linux-android v30.0.1\n  Downloaded bincode v2.0.1\n  Downloaded bytes v1.12.1\n  Downloaded flate2 v1.1.10\n  Downloaded unicode-linebreak v0.1.5\n  Downloaded yoke v0.8.4\n  Downloaded borsh v1.8.1\n  Downloaded crossbeam-channel v0.5.17\n  Downloaded euclid v0.22.14\n  Downloaded fontique v0.11.1\n  Downloaded glutin v0.32.3\n  Downloaded i-slint-backend-selector v1.18.1\n  Downloaded i-slint-renderer-software v1.18.1\n  Downloaded icu_locale_core v2.4.0\n  Downloaded imagesize v0.15.0\n  Downloaded unicode-xid v0.2.6\n  Downloaded windows-collections v0.3.2\n  Downloaded windows-interface v0.59.3\n  Downloaded zune-core v0.5.3\n  Downloaded base64 v0.23.1\n  Downloaded derive_more v2.1.1\n  Downloaded derive_more-impl v2.1.1\n  Downloaded i-slint-backend-testing v1.18.1\n  Downloaded i-slint-renderer-skia v1.18.1\n  Downloaded icu_collections v2.4.0\n  Downloaded icu_plurals v2.4.0\n  Downloaded libloading v0.8.9\n  Downloaded regex v1.13.1\n  Downloaded shlex v2.0.1\n  Downloaded snafu-derive v0.8.9\n  Downloaded static_assertions v1.1.0\n  Downloaded strum_macros v0.28.0\n  Downloaded sys-locale v0.3.2\n  Downloaded thiserror-impl v2.0.21\n  Downloaded vtable-macro v0.5.0\n  Downloaded windows-implement v0.60.2\n  Downloaded windows-result v0.4.1\n  Downloaded windows-strings v0.5.1\n  Downloaded zerocopy-derive v0.8.63\n  Downloaded zerotrie v0.2.5\n  Downloaded cc v1.10.0\n  Downloaded fontdb v0.24.0\n  Downloaded glow v0.18.0\n  Downloaded hashbrown v0.14.5\n  Downloaded hashbrown v0.16.1\n  Downloaded hashbrown v0.17.1\n  Downloaded i-slint-backend-winit v1.18.1\n  Downloaded idna v1.1.0\n  Downloaded itertools v0.15.0\n  Downloaded linebender_resource_handle v0.1.1\n  Downloaded litemap v0.8.3\n  Downloaded litrs v1.0.1\n  Downloaded memchr v2.8.3\n  Downloaded memmap2 v0.9.12\n  Downloaded memoffset v0.9.1\n  Downloaded minimal-lexical v0.2.1\n  Downloaded percent-encoding v2.3.2\n  Downloaded potential_utf v0.1.6\n  Downloaded presser v0.3.1\n  Downloaded rustc-hash v2.1.3\n  Downloaded simd-adler32 v0.3.10\n  Downloaded simplecss v0.2.2\n  Downloaded slab v0.4.12\n  Downloaded smol_str v0.3.7\n  Downloaded version_check v0.9.5\n  Downloaded bindgen v0.72.1\n  Downloaded chrono v0.4.45\n  Downloaded synstructure v0.14.0\n  Downloaded toml_writer v1.1.3+spec-1.1.0\n  Downloaded utf8_iter v1.0.4\n  Downloaded vtable v0.5.0\n  Downloaded windows-future v0.3.2\n  Downloaded raw-window-handle v0.6.2\n  Downloaded rayon-core v1.13.0\n  Downloaded zeno v0.3.3\n  Downloaded zerofrom v0.1.8\n  Downloaded zerofrom-derive v0.1.8\n  Downloaded zerovec-derive v0.11.7\n  Downloaded ash v0.38.0+1.3.281\n  Downloaded harfrust v0.12.0\n  Downloaded i-slint-common v1.18.1\n  Downloaded rayon v1.12.0\n  Downloaded slint-macros v1.18.1\n  Downloaded smallvec v1.16.4\n  Downloaded tempfile v3.27.0\n  Downloaded tinystr v0.8.5\n  Downloaded toml_datetime v1.1.2+spec-1.1.0\n  Downloaded unicase v2.10.0\n  Downloaded utf16string v0.2.0\n  Downloaded writeable v0.6.4\n  Downloaded zerovec v0.11.9\n  Downloaded i-slint-core v1.18.1\n  Downloaded icu_normalizer v2.4.0\n  Downloaded maybe-owned v0.3.4\n  Downloaded num-traits v0.2.19\n  Downloaded num_enum v0.7.6\n  Downloaded pico-args v0.5.0\n  Downloaded piston-float v1.0.1\n  Downloaded pkg-config v0.3.34\n  Downloaded read-fonts v0.41.0\n  Downloaded slint-build v1.18.1\n  Downloaded spirv v0.4.0+sdk-1.4.341.0\n  Downloaded svgtypes v0.16.1\n  Downloaded thiserror v2.0.21\n  Downloaded tiny-skia-path v0.12.0\n  Downloaded toml_parser v1.1.5+spec-1.1.0\n  Downloaded unicode-ident v1.0.27\n  Downloaded unicode-script v0.5.8\n  Downloaded windows-core v0.62.2\n  Downloaded zerocopy v0.8.63\n  Downloaded i-slint-compiler v1.18.1\n  Downloaded idna_adapter v1.2.2\n  Downloaded itoa v1.0.18\n  Downloaded khronos_api v3.1.0\n  Downloaded lyon_path v1.0.19\n  Downloaded miniz_oxide v0.9.1\n  Downloaded num_enum_derive v0.7.6\n  Downloaded quick-error v2.0.1\n  Downloaded quote v1.0.47\n  Downloaded regex-automata v0.4.18\n  Downloaded renderdoc-sys v1.1.0\n  Downloaded resvg v0.48.1\n  Downloaded rfd v0.15.4\n  Downloaded rgb v0.8.53\n  Downloaded semver v1.0.28\n  Downloaded toml v1.1.8+spec-1.1.0\n  Downloaded tracing-attributes v0.1.31\n  Downloaded typed-index-collections v3.5.0\n  Downloaded weezl v0.1.12\n  Downloaded zmij v1.0.23\n  Downloaded icu_properties v2.4.0\n  Downloaded icu_provider v2.4.0\n  Downloaded imgref v1.12.3\n  Downloaded indexmap v2.14.2\n  Downloaded jobserver v0.1.35\n  Downloaded keyboard-types v0.7.0\n  Downloaded lazy_static v1.5.1\n  Downloaded parley v0.11.1\n  Downloaded rspolib v0.1.2\n  Downloaded slotmap v1.1.1\n  Downloaded unicode-bidi v0.3.18\n  Downloaded parlance v0.1.1\n  Downloaded parley_data v0.11.1\n  Downloaded icu_properties_data v2.4.0\n  Downloaded image v0.25.10\n  Downloaded image-webp v0.2.4\n  Downloaded itertools v0.13.0\n  Downloaded kurbo v0.13.1\n  Downloaded polycool v0.4.0\n  Downloaded parking_lot_core v0.9.12\n  Downloaded pin-weak v1.1.0\n  Downloaded tinyvec v1.13.3\n  Downloaded toml_edit v0.25.17+spec-1.1.0\n  Downloaded uuid v1.29.0\n  Downloaded xmlwriter v0.1.0\n  Downloaded icu_normalizer_data v2.4.0\n  Downloaded libloading v0.9.0\n  Downloaded lyon_algorithms v1.0.22\n  Downloaded moxcms v0.8.1\n  Downloaded pin-project v1.1.13\n  Downloaded pin-project-internal v1.1.13\n  Downloaded pin-project-lite v0.2.17\n  Downloaded pin-utils v0.1.1\n  Downloaded tar v0.4.46\n  Downloaded tracing-core v0.1.36\n  Downloaded url v2.5.9\n  Downloaded webbrowser v1.2.5\n  Downloaded xml-rs v0.8.29\n  Downloaded yazi v0.2.1\n  Downloaded libm v0.2.16\n  Downloaded lock_api v0.4.14\n  Downloaded miniz_oxide v0.8.9\n  Downloaded muda v0.19.3\n  Downloaded prettyplease v0.2.37\n  Downloaded roxmltree v0.21.2\n  Downloaded snafu v0.8.9\n  Downloaded tiff v0.11.3\n  Downloaded zune-jpeg v0.5.15\n  Downloaded naga-types v30.0.1\n  Downloaded slint v1.18.1\n  Downloaded unicode-segmentation v1.13.3\n  Downloaded yoke-derive v0.8.4\n  Downloaded lyon_extra v1.1.0\n  Downloaded serde_json v1.0.154\n  Downloaded usvg v0.48.1\n  Downloaded wgpu-types v30.0.1\n  Downloaded log v0.4.34\n  Downloaded annotate-snippets v0.12.17\n  Downloaded lyon_geom v1.0.20\n  Downloaded nom v7.1.3\n  Downloaded png v0.18.1\n  Downloaded taffy v0.10.1\n  Downloaded winnow v1.0.4\n  Downloaded aho-corasick v1.1.5\n  Downloaded allocator-api2 v0.2.21\n  Downloaded parking_lot v0.12.5\n  Downloaded unicode-width v0.2.3\n  Downloaded natord v1.0.9\n  Downloaded once_cell v1.21.4\n  Downloaded rustc-hash v1.1.0\n  Downloaded proc-macro-crate v3.5.0\n  Downloaded proc-macro2 v1.0.107\n  Downloaded profiling v1.0.18\n  Downloaded wgpu v30.0.1\n  Downloaded ordered-float v5.5.1\n  Downloaded tiny-skia v0.12.0\n  Downloaded zlib-rs v0.6.8\n  Downloaded serde_core v1.0.229\n  Downloaded swash v0.2.10\n  Downloaded portable-atomic v1.15.0\n  Downloaded skia-bindings v0.153.3\n  Downloaded syn v2.0.119\n  Downloaded syn v3.0.9\n  Downloaded rustc_version v0.4.1\n  Downloaded same-file v1.0.6\n  Downloaded skrifa v0.44.0\n  Downloaded rustversion v1.0.23\n  Downloaded regex-syntax v0.8.11\n  Downloaded serde v1.0.229\n  Downloaded wgpu-core v30.0.1\n  Downloaded pulldown-cmark v0.13.6\n  Downloaded wgpu-hal v30.0.1\n  Downloaded skia-safe v0.153.3\n  Downloaded tracing v0.1.44\n  Downloaded icu_segmenter_data v2.4.0\n  Downloaded windows_x86_64_msvc v0.52.6\n  Downloaded libc v0.2.191\n"
+    }
+  ]
 }
