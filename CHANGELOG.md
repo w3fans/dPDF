@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recover placed marks alongside large valid reviews after an interrupted session.
+
 - Preserve a review when a new revision or edited remark would exceed its metadata limit.
 
 - Skip existing labels when automatically naming a new review revision.
