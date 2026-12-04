@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Report errors opening the mark library instead of showing an empty list.
 - Reject non-regular mark inputs and bound reads of cleanup settings.
 - Enforce the preferences file size limit during reading.
 - Reject non-regular PDF input paths before they can block the reader.
