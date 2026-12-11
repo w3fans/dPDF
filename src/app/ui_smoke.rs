@@ -943,6 +943,32 @@ impl SmokeCheck {
                         anyhow::bail!("Showing remarks applied the unsubmitted revision filter");
                     }
                     app.filter_reviews(ui, 0);
+                    if mode == "edit" {
+                        let initial_view = app.tabs[app.active].view.clone();
+                        let final_page = app.tabs[app.active].info.pages.len() - 1;
+                        app.tabs[app.active].view.mode = ViewMode::Continuous;
+                        app.go_to(ui, 0);
+                        if ui.get_review_tiles().row_count() != 3
+                            || ui.get_mark_tiles().row_count() != 1
+                        {
+                            anyhow::bail!("Continuous layout lost visible remarks or the mark");
+                        }
+                        app.go_to(ui, final_page);
+                        if ui.get_review_tiles().row_count() != 0
+                            || ui.get_mark_tiles().row_count() != 0
+                        {
+                            anyhow::bail!("Continuous layout retained offscreen overlay tiles");
+                        }
+                        app.go_to(ui, 0);
+                        if ui.get_review_tiles().row_count() != 3
+                            || ui.get_mark_tiles().row_count() != 1
+                        {
+                            anyhow::bail!("Returning to page one did not restore its overlays");
+                        }
+                        app.tabs[app.active].view = initial_view;
+                        app.relayout(ui, true);
+                        println!("review: navigating away and back restores visible overlays");
+                    }
                     ui.set_sidebar_tab(2);
                     app.rebuild_sidebar(ui);
                     ui.set_review_tool(1);
