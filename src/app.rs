@@ -1410,9 +1410,7 @@ impl Application {
             current.view.scroll_y = ui.get_scroll_y();
             current.view.scroll_x = ui.get_scroll_x();
         }
-        if let Err(error) = self.remove_recovery(index) {
-            ui.set_status(error.to_string().into());
-        }
+        let recovery_cleanup = self.remove_recovery(index);
         self.tabs.remove(index);
         self.active = self
             .active
@@ -1465,6 +1463,9 @@ impl Application {
         } else {
             self.reveal_active_tab = true;
             self.tabs_model(ui);
+        }
+        if let Err(error) = recovery_cleanup {
+            ui.set_status(error.to_string().into());
         }
     }
 

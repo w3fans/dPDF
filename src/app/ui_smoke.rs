@@ -1343,7 +1343,25 @@ impl SmokeCheck {
     fn recovery_advance(&mut self, app: &mut Application, ui: &Workspace, mode: &str) {
         let result = (|| -> anyhow::Result<()> {
             match self.stage {
-                0 if mode != "clear" && ui.get_has_recovery() && !ui.get_recovery_busy() => {
+                0 if mode == "close-disconnected" && app.pages.iter().any(|page| page.ready) => {
+                    app.recovery
+                        .as_mut()
+                        .ok_or_else(|| anyhow::anyhow!("Recovery worker was not started"))?
+                        .finish();
+                    app.close(ui, app.active);
+                    if ui.get_has_document()
+                        || !ui.get_status().contains("Existing drafts were kept")
+                    {
+                        anyhow::bail!("Closing the last tab hid the recovery cleanup failure");
+                    }
+                    println!("recovery: closing the last tab reports unavailable cleanup");
+                    let _ = slint::quit_event_loop();
+                    self.stage = 6;
+                }
+                0 if matches!(mode, "read" | "discard")
+                    && ui.get_has_recovery()
+                    && !ui.get_recovery_busy() =>
+                {
                     app.recover_draft(ui, mode == "discard");
                     self.stage = 1;
                 }
@@ -1545,7 +1563,10 @@ impl SmokeCheck {
             return;
         }
         if let Ok(mode) = std::env::var("DPDF_SMOKE_RECOVERY")
-            && (mode == "read" || mode == "discard" || mode == "clear")
+            && matches!(
+                mode.as_str(),
+                "read" | "discard" | "clear" | "close-disconnected"
+            )
         {
             self.recovery_advance(app, ui, &mode);
             return;
