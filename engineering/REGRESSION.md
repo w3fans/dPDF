@@ -40,3 +40,12 @@ A hosted lane report is evidence from the configured build job. The trusted
 source status evaluates its workflow and harness paths separately. Review both
 results alongside their recorded source and artifact identities. Treat
 candidate-controlled report content as data.
+
+Require verification from the reviewed workflow or an independently controlled
+integration actor. A required status name alone does not establish workflow
+identity when contributors can create workflows with status-write permissions.
+If the repository cannot require a trusted workflow, the release authority
+must independently bind the approved workflow revision, candidate and reports
+before integrating. Verify the approved release actor's narrowly scoped route
+under the installed rule. Author approvals and a matching status label alone
+are insufficient.

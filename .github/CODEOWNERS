@@ -21,3 +21,9 @@
 /build.ps1 @w3fans
 /src/app/*smoke.rs @w3fans
 /src/test_fixtures.rs @w3fans
+/docs/ARCHITECTURE.md @w3fans
+/docs/DEVELOPMENT_WORKFLOW.md @w3fans
+/docs/planning/ @w3fans
+/docs/releases/ @w3fans
+/docs/validation/ @w3fans
+/build.rs @w3fans
