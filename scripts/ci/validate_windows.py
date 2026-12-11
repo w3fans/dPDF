@@ -16,10 +16,21 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from runtime import prepare
 from windows_job import run
+import artifact_cache
 
 
 def git(source, *args):
     return subprocess.check_output(['git', '-C', str(source), *args], text=True).strip()
+
+
+def stage_validation_binary(source, destination, expected_sha256):
+    # CreateProcessW requires a short executable token when application name is omitted.
+    if len(str(destination).encode('utf-16-le')) // 2 >= 260:
+        raise ValueError('Windows validation needs a shorter local TEMP path for dpdf.exe')
+    shutil.copyfile(source, destination)
+    if artifact_cache.digest(destination) != expected_sha256:
+        destination.unlink()
+        raise ValueError('Staged validation executable hash mismatch')
 
 
 def plan(source, binary, pdfium, qpdf, mode, python=sys.executable, cargo='cargo.exe', probe_report=None,
@@ -257,7 +268,7 @@ def main():
         runtimes = prepare(root / 'runtime')
         report['runtimes'] = runtimes
         env.update(DPDF_PDFIUM_LIBRARY=runtimes['pdfium'], DPDF_QPDF_BINARY=runtimes['qpdf'])
-        binary = target / 'release' / 'dpdf.exe'
+        binary = root / 'dpdf.exe'
         cargo = shutil.which('cargo.exe')
         if not cargo:
             raise RuntimeError('Native cargo.exe is unavailable to this runner account')
@@ -280,15 +291,12 @@ def main():
             report[name] = text
             if 'host: x86_64-pc-windows-msvc' not in text:
                 raise RuntimeError('A native x86_64 MSVC toolchain is required')
-        import artifact_cache
         adapter, adapter_args = artifact_cache.native_adapter(source, Path(__file__).resolve().parents[2])
         artifact_identity = artifact_cache.identity(args.commit, report['compiler'], report['toolchain'], env,
                                                     artifact_cache.digest(adapter))
         report['artifact_identity'] = artifact_identity
         artifact_root = Path(os.environ.get('DPDF_NATIVE_ARTIFACT_ROOT') or cache)
         cached_binary = artifact_cache.load(artifact_root, artifact_identity)
-        if cached_binary is not None:
-            binary = cached_binary
         build_ok = False
         probe_report = output / 'block-probe.json'
         tests = plan(source, binary, runtimes['pdfium'], runtimes['qpdf'],
@@ -307,6 +315,7 @@ def main():
                 command += adapter_args
                 command += ['-ArtifactManifest', str(root / 'cargo-artifacts.jsonl')]
             if name == 'build' and cached_binary is not None:
+                stage_validation_binary(cached_binary, binary, cached_binary.parent.name)
                 (output / 'logs' / 'build.log').write_text('Reused hash-verified build for the exact commit/toolchain/flags. Native acceptance still runs.\n')
                 code = 0
                 report['artifact_reused'] = True
@@ -321,13 +330,14 @@ def main():
                     raise RuntimeError('Build configuration/adapter changed; no artifact recorded')
                 version_log = output / 'logs' / 'binary-version.log'
                 produced = artifact_cache.built_binary(root / 'cargo-artifacts.jsonl', target)
+                checksum = artifact_cache.digest(produced)
+                stage_validation_binary(produced, binary, checksum)
                 if run([sys.executable, str(source / 'scripts/release-version.py'), 'verify',
-                        '--binary', str(produced)], source, env, version_log, 60):
+                        '--binary', str(binary)], source, env, version_log, 60):
                     raise RuntimeError('Built binary version verification failed')
-                immutable = artifact_cache.store(artifact_root, artifact_identity, produced)
-                for _, future, _ in tests:
-                    future[:] = [str(immutable) if str(arg) == str(binary) else arg for arg in future]
-                binary = immutable
+                if artifact_cache.digest(binary) != checksum:
+                    raise ValueError('Staged validation executable changed during version verification')
+                artifact_cache.store(artifact_root, artifact_identity, binary)
                 report['artifact_reused'] = False
             if name == 'block-probe':
                 try:

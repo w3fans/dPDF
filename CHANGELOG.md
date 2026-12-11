@@ -21,6 +21,8 @@
 - Pass the selected Windows installer report ref as data when generating the report.
 - Correct reader benchmark flags at the 10% threshold and when a zero baseline increases.
 
+- Run Windows validation from a short executable path and verify the staged binary before launching it.
+
 ## 0.1.70 - 2026-12-04 - Development preview
 
 - Protect mark cleanup settings when exporting cleaned images from the command line.
