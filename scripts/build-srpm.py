@@ -57,12 +57,13 @@ def build_source_rpm(rpmroot, spec, epoch):
     for path in [spec, *(rpmroot / 'SOURCES').iterdir()]:
         os.utime(path, (timestamp, timestamp))
     env = dict(os.environ, SOURCE_DATE_EPOCH=str(timestamp))
-    subprocess.run(['rpmbuild', '-bs', '--define', '_topdir ' + str(rpmroot),
+    # RPM stores the expanded spec in its header. Keep scratch paths out of it.
+    subprocess.run(['rpmbuild', '-bs', '--define', '_topdir .',
                     '--define', 'dist .fc44', '--define', '_buildhost dpdf-source-builder',
                     '--define', 'packager dPDF contributors', '--define', 'vendor dPDF',
                     '--define', 'source_date_epoch_from_changelog 0',
-                    '--define', 'use_source_date_epoch_as_buildtime 1', str(spec)],
-                   check=True, env=env)
+                    '--define', 'use_source_date_epoch_as_buildtime 1', str(spec.relative_to(rpmroot))],
+                   check=True, cwd=rpmroot, env=env)
 
 
 def main():

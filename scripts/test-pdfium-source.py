@@ -143,6 +143,9 @@ class SourceRpmTimestampContract(unittest.TestCase):
             command, = run.call_args.args
             self.assertIn('source_date_epoch_from_changelog 0', command)
             self.assertIn('use_source_date_epoch_as_buildtime 1', command)
+            self.assertIn('_topdir .', command)
+            self.assertEqual(command[-1], spec.name)
+            self.assertEqual(run.call_args.kwargs['cwd'], root)
             self.assertEqual(run.call_args.kwargs['env']['SOURCE_DATE_EPOCH'], '1796979048')
 
 
