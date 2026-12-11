@@ -480,14 +480,17 @@ fn remove_if_present(path: &Path) -> Result<()> {
     }
 }
 
+const REQUEST_QUEUE_CAPACITY: usize = 4;
+
 pub struct Worker {
     pub requests: mpsc::SyncSender<Request>,
     pub replies: mpsc::Receiver<Reply>,
+    pending_removals: std::collections::VecDeque<Request>,
     thread: Option<thread::JoinHandle<()>>,
 }
 impl Worker {
     pub fn start(root: PathBuf) -> Self {
-        let (sender, requests) = mpsc::sync_channel(4);
+        let (sender, requests) = mpsc::sync_channel(REQUEST_QUEUE_CAPACITY);
         let (replies, receiver) = mpsc::channel();
         let thread = thread::spawn(move || {
             let (mut store, candidates) = match Store::open(&root) {
@@ -555,14 +558,57 @@ impl Worker {
         Self {
             requests: sender,
             replies: receiver,
+            pending_removals: Default::default(),
             thread: Some(thread),
         }
     }
-    pub fn finish(&mut self) {
-        let _ = self.requests.send(Request::Finish);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+    pub fn can_defer_removal(&self) -> bool {
+        self.pending_removals.len() < REQUEST_QUEUE_CAPACITY
+    }
+
+    pub fn remove(&mut self, id: DocumentId, supersedes: Option<PathBuf>) -> Result<()> {
+        if !self.can_defer_removal() {
+            bail!("Local recovery is busy. Try closing this tab again in a moment.");
         }
+        self.pending_removals
+            .push_back(Request::Remove { id, supersedes });
+        self.flush_removals()
+    }
+
+    pub fn flush_removals(&mut self) -> Result<()> {
+        while let Some(request) = self.pending_removals.pop_front() {
+            match self.requests.try_send(request) {
+                Ok(()) => {}
+                Err(mpsc::TrySendError::Full(request)) => {
+                    self.pending_removals.push_front(request);
+                    break;
+                }
+                Err(mpsc::TrySendError::Disconnected(_)) => {
+                    self.pending_removals.clear();
+                    bail!(
+                        "Recovery cleanup could not reach the local worker. Existing drafts were kept."
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn drain_removals_on_shutdown(&mut self) {
+        for request in self.pending_removals.drain(..) {
+            if self.requests.send(request).is_err() {
+                break;
+            }
+        }
+    }
+
+    pub fn finish(&mut self) {
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
+        self.drain_removals_on_shutdown();
+        let _ = self.requests.send(Request::Finish);
+        let _ = thread.join();
     }
 }
 impl Drop for Worker {
@@ -900,5 +946,75 @@ mod tests {
         let oversized = dir.path().join("oversized.dpdf");
         std::fs::write(&oversized, header).unwrap();
         assert!(load_draft(&oversized).is_err());
+    }
+
+    #[test]
+    fn deferred_tab_cleanup_refuses_new_work_when_full_and_reports_disconnect() {
+        let (requests, receiver) = mpsc::sync_channel(0);
+        let (_, replies) = mpsc::channel();
+        let mut worker = Worker {
+            requests,
+            replies,
+            pending_removals: Default::default(),
+            thread: None,
+        };
+        for id in 0..REQUEST_QUEUE_CAPACITY {
+            worker.remove(id as DocumentId, None).unwrap();
+        }
+        assert!(!worker.can_defer_removal());
+        assert!(
+            worker
+                .remove(99, None)
+                .unwrap_err()
+                .to_string()
+                .contains("busy")
+        );
+        assert_eq!(worker.pending_removals.len(), REQUEST_QUEUE_CAPACITY);
+
+        drop(receiver);
+        let failure = worker.flush_removals().unwrap_err().to_string();
+        assert!(failure.contains("Existing drafts were kept"));
+        assert!(worker.pending_removals.is_empty());
+    }
+
+    #[test]
+    fn tab_close_defers_recovery_removals_until_the_queue_has_room() {
+        let (requests, receiver) = mpsc::sync_channel(1);
+        let (_, replies) = mpsc::channel();
+        let mut worker = Worker {
+            requests,
+            replies,
+            pending_removals: Default::default(),
+            thread: None,
+        };
+        assert!(worker.requests.try_send(Request::ClearAll).is_ok());
+        worker
+            .remove(7, Some(PathBuf::from("earlier-session.dpdf")))
+            .unwrap();
+        worker.remove(8, None).unwrap();
+        assert_eq!(worker.pending_removals.len(), 2);
+        assert!(matches!(receiver.try_recv(), Ok(Request::ClearAll)));
+
+        worker.flush_removals().unwrap();
+        assert!(matches!(
+            receiver.try_recv(),
+            Ok(Request::Remove { id: 7, supersedes })
+                if supersedes.as_deref() == Some(Path::new("earlier-session.dpdf"))
+        ));
+        assert_eq!(worker.pending_removals.len(), 1);
+        let (result, observed) = mpsc::channel();
+        worker.thread = Some(thread::spawn(move || {
+            let removed = matches!(
+                receiver.recv(),
+                Ok(Request::Remove {
+                    id: 8,
+                    supersedes: None
+                })
+            );
+            let finished = matches!(receiver.recv(), Ok(Request::Finish));
+            result.send((removed, finished)).unwrap();
+        }));
+        worker.finish();
+        assert_eq!(observed.try_recv().unwrap(), (true, true));
     }
 }

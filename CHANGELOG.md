@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep tab closing responsive when local recovery is busy.
+
 - Report when the recovery worker cannot accept a restore or delete request.
 
 - Link stable milestone gates to their current operator checklists.

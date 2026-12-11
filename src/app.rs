@@ -798,18 +798,21 @@ impl Application {
             }
         }
     }
-    fn remove_recovery(&mut self, index: usize) {
-        if let (Some(worker), Some(tab)) = (&self.recovery, self.tabs.get_mut(index)) {
-            let _ = worker.requests.send(crate::recovery::Request::Remove {
-                id: tab.info.id,
-                supersedes: tab.recovery.supersedes.take(),
-            });
+    fn remove_recovery(&mut self, index: usize) -> anyhow::Result<()> {
+        if let (Some(worker), Some(tab)) = (&mut self.recovery, self.tabs.get_mut(index)) {
+            worker.remove(tab.info.id, tab.recovery.supersedes.take())?;
             tab.recovery.due = None;
             tab.recovery.observed = tab.draft_generation();
         }
+        Ok(())
     }
     fn recovery_tick(&mut self, ui: &Workspace) {
         use crate::recovery::{Reply, Request};
+        if let Some(worker) = &mut self.recovery
+            && let Err(error) = worker.flush_removals()
+        {
+            ui.set_status(error.to_string().into());
+        }
         while let Some(reply) = self
             .recovery
             .as_ref()
@@ -1388,6 +1391,14 @@ impl Application {
         if index >= self.tabs.len() {
             return;
         }
+        if self
+            .recovery
+            .as_ref()
+            .is_some_and(|worker| !worker.can_defer_removal())
+        {
+            ui.set_status("Local recovery is busy. Try closing this tab again in a moment.".into());
+            return;
+        }
         if self.tabs[index].unsaved() && !confirm_discard() {
             return;
         }
@@ -1399,7 +1410,9 @@ impl Application {
             current.view.scroll_y = ui.get_scroll_y();
             current.view.scroll_x = ui.get_scroll_x();
         }
-        self.remove_recovery(index);
+        if let Err(error) = self.remove_recovery(index) {
+            ui.set_status(error.to_string().into());
+        }
         self.tabs.remove(index);
         self.active = self
             .active
@@ -3969,7 +3982,14 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         }
         let mut state = close_state.borrow_mut();
         for index in 0..state.tabs.len() {
-            state.remove_recovery(index);
+            // Window shutdown already waits for the worker. Drain before
+            // admitting more removals than the interactive close budget.
+            if let Some(worker) = &mut state.recovery
+                && !worker.can_defer_removal()
+            {
+                worker.drain_removals_on_shutdown();
+            }
+            let _ = state.remove_recovery(index);
         }
         slint::CloseRequestResponse::HideWindow
     });
