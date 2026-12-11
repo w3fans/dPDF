@@ -443,6 +443,22 @@ class Contracts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_windows.load_block_report(path, 'fixture-hash')
 
+    def test_windows_staging_checks_bytes_and_createprocess_path_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'build.exe'
+            staged = root / 'dpdf.exe'
+            source.write_bytes(b'validated executable')
+            expected = hashlib.sha256(source.read_bytes()).hexdigest()
+            validate_windows.stage_validation_binary(source, staged, expected)
+            self.assertEqual(staged.read_bytes(), source.read_bytes())
+            source.write_bytes(b'changed executable')
+            with self.assertRaisesRegex(ValueError, 'hash mismatch'):
+                validate_windows.stage_validation_binary(source, staged, expected)
+            self.assertFalse(staged.exists())
+            with self.assertRaisesRegex(ValueError, 'shorter local TEMP'):
+                validate_windows.stage_validation_binary(source, root / ('x' * 260) / 'dpdf.exe', expected)
+
     def test_isolates_smoke_flags_and_data(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as directory:

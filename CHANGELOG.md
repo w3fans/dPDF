@@ -8,6 +8,8 @@
 
 - Skip existing labels when automatically naming a new review revision.
 
+- Run Windows validation from a short executable path and verify the staged binary before launching it.
+
 ## 0.1.70 - 2026-12-04 - Development preview
 
 - Protect mark cleanup settings when exporting cleaned images from the command line.
