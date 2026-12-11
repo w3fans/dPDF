@@ -23,3 +23,9 @@ python3 scripts/ci/engineering.py evidence --source <candidate-commit> \
 ```
 
 Use `windows-hosted` or `windows-desktop` for their distinct reports. Inspect exact run results, compile and test reports, package checksums and target-specific acceptance before promotion.
+
+Linux acceptance checks the real executable digest against the lane report.
+For the combined suites, the behavior register also requires the recorded
+outcomes for active/background tab state, cancelled search, clipboard,
+mark/review separation and recovery. A process exit code and empty report
+cannot supply those outcomes.

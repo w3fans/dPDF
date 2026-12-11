@@ -182,10 +182,10 @@ def check_log(logs, name, nonempty):
         data = stream.read(MAX_SUITE_LOG + 1)
     if len(data) > MAX_SUITE_LOG or (nonempty and not data):
         return None
-    return sha256(data).hexdigest()
+    return data
 
 
-def verify_evidence(contract, lane, source, report, logs, run_url=None):
+def verify_evidence(contract, lane, source, report, logs, run_url=None, binary_digest=None):
     problems, log_digests = [], {}
     if report.get('source_commit') != source:
         problems.append('Lane report source differs from the candidate')
@@ -198,6 +198,8 @@ def verify_evidence(contract, lane, source, report, logs, run_url=None):
         problems.append('Lane did not pass')
     if not HASH.fullmatch(str(report.get('binary_sha256'))):
         problems.append('Lane report has no executable digest')
+    if binary_digest is not None and report.get('binary_sha256') != binary_digest:
+        problems.append('Lane report does not match the delivered executable digest')
     if not finished_interval(report):
         problems.append('Lane report has no complete execution interval')
     recorded_run = report.get('run_url')
@@ -211,6 +213,7 @@ def verify_evidence(contract, lane, source, report, logs, run_url=None):
         else:
             checks[name] = item
     required = set(required_checks(contract, lane))
+    expectations = contract.get('required_log_lines', {}).get(lane, {})
     for name in sorted(required):
         item = checks.get(name)
         if not item:
@@ -223,11 +226,16 @@ def verify_evidence(contract, lane, source, report, logs, run_url=None):
         preflight = lane.startswith('windows-') and name in WINDOWS_PREFLIGHT
         if not preflight and not execution_record(item):
             problems.append(f'{name}: missing successful process execution record')
-        checksum = check_log(logs, name, nonempty=preflight)
-        if checksum is None:
+        data = check_log(logs, name, nonempty=preflight)
+        if data is None:
             problems.append(f'{name}: required check log is missing or unusable')
         else:
-            log_digests[name] = checksum
+            log_digests[name] = sha256(data).hexdigest()
+            if name in expectations:
+                lines = data.decode('utf-8', errors='replace').splitlines()
+                for expected in expectations[name]:
+                    if expected not in lines:
+                        problems.append(f'{name}: required executed outcome missing: {expected}')
     for name, item in sorted(checks.items()):
         if item.get('status') != 'PASS' and name not in required:
             problems.append(f'{name}: reported a result other than PASS')
@@ -266,6 +274,8 @@ def main():
     evidence.add_argument('--lane', choices=sorted(LANES), required=True)
     evidence.add_argument('--report', type=Path, required=True)
     evidence.add_argument('--run-url', help='Require the report from this specific CI run')
+    evidence.add_argument('--binary', type=Path,
+                          help='Check the independently obtained executable against the report digest')
     evidence.add_argument('--output', type=Path)
     args = parser.parse_args()
     policy_file = ROOT / 'engineering/policy.json'
@@ -289,7 +299,8 @@ def main():
             parser.error('Evidence requires the exact forty-character Git commit')
         report = load_json(args.report)
         problems, logs = verify_evidence(
-            contract, args.lane, args.source, report, args.report.parent / 'logs', args.run_url
+            contract, args.lane, args.source, report, args.report.parent / 'logs', args.run_url,
+            digest(args.binary) if args.binary else None,
         )
         result.update(source_commit=args.source, lane=args.lane, report_sha256=digest(args.report),
                       binary_sha256=report.get('binary_sha256'), run_url=report.get('run_url'),

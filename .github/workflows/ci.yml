@@ -217,7 +217,7 @@ jobs:
             exit 1
           fi
           python3 "$verifier/scripts/ci/engineering.py" evidence --source "$candidate" --lane linux \
-            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --report "$RUNNER_TEMP/linux-validation/report.json" --output "$RUNNER_TEMP/linux-validation/engineering-evidence.json"
+            --binary target/release/dpdf --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --report "$RUNNER_TEMP/linux-validation/report.json" --output "$RUNNER_TEMP/linux-validation/engineering-evidence.json"
       - name: Summary
         if: always()
         run: |

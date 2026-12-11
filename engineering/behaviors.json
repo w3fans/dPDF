@@ -538,5 +538,43 @@
     "windows_desktop_source": "6c990229c43e24dc74013c87e3e3313d596beeb1",
     "windows_desktop_run": "https://github.com/w3fans/dPDF/actions/runs/46215758617",
     "approval": "Initial automated evidence inventory. Independent review of policy and device or owner acceptance remain separate."
+  },
+  "required_log_lines": {
+    "linux": {
+      "aliases": [
+        "PASS: symlink-directory aliases refused; bytes unchanged"
+      ],
+      "helper-responsiveness": [
+        "helper: closed stalled document and reopened without a stale completion"
+      ],
+      "recovery": [
+        "PASS: interrupted-process recovery / changed source, marks and source protection"
+      ],
+      "review-ui": [
+        "PASS: graphical revisions, independent marks, clean/current copies, stale saves and recovery / edit",
+        "PASS: graphical revisions, independent marks, clean/current copies, stale saves and recovery / mixed-restart"
+      ],
+      "tabs-1": [
+        "tabs: resizing, active/background closure and empty-to-reopen preserve tab visibility and identity"
+      ],
+      "tabs-1-5": [
+        "tabs: resizing, active/background closure and empty-to-reopen preserve tab visibility and identity"
+      ],
+      "tabs-2": [
+        "tabs: resizing, active/background closure and empty-to-reopen preserve tab visibility and identity"
+      ],
+      "clipboard-placement-1": [
+        "smoke: dispatched Ctrl+C copied text; independent native clipboard readback matched",
+        "smoke: closing Find cancelled the deferred search"
+      ],
+      "clipboard-placement-1-5": [
+        "smoke: dispatched Ctrl+C copied text; independent native clipboard readback matched",
+        "smoke: closing Find cancelled the deferred search"
+      ],
+      "clipboard-placement-2": [
+        "smoke: dispatched Ctrl+C copied text; independent native clipboard readback matched",
+        "smoke: closing Find cancelled the deferred search"
+      ]
+    }
   }
 }

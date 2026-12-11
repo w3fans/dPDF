@@ -101,7 +101,9 @@ class EngineeringTests(unittest.TestCase):
                   'started_at': '2026-01-01T00:00:00+00:00', 'finished_at': '2026-01-01T00:00:01+00:00'}
         logs = self.root / 'logs'
         for check in checks:
-            self.write(f'logs/{check["name"]}.log', 'fixture completed')
+            name = check['name']
+            markers = CONTRACT['required_log_lines'].get(lane, {}).get(name, [])
+            self.write(f'logs/{name}.log', '\n'.join(['fixture completed', *markers]))
 
         def evidence(candidate=report, source=SOURCE, run='fixture-run'):
             return engineering.verify_evidence(CONTRACT, lane, source, candidate, logs, run)
@@ -109,6 +111,16 @@ class EngineeringTests(unittest.TestCase):
         problems, hashes = evidence()
         self.assertEqual(problems, [])
         self.assertEqual(len(hashes), len(checks))
+        for name in ('tabs-2', 'review-ui'):
+            path = logs / f'{name}.log'
+            recorded = path.read_text()
+            path.write_text('The suite returned success without the required interaction.')
+            self.assertTrue(any(f'{name}: required executed outcome missing' in problem
+                                for problem in evidence()[0]))
+            path.write_text(recorded)
+        problems, _ = engineering.verify_evidence(
+            CONTRACT, lane, SOURCE, report, logs, binary_digest='1' * 64)
+        self.assertIn('Lane report does not match the delivered executable digest', problems)
         first = checks.pop()
         name = first['name']
         self.assertIn(f'{name}: required check missing', evidence()[0])
@@ -129,6 +141,8 @@ class EngineeringTests(unittest.TestCase):
         index = (ROOT / CONTRACT['inventory']).read_text()
         ids = {group['id'] for group in CONTRACT['groups']}
         self.assertEqual(len(ids), len(CONTRACT['groups']))
+        for lane, checks in CONTRACT['required_log_lines'].items():
+            self.assertTrue(set(checks) <= set(engineering.required_checks(CONTRACT, lane)))
         for group in CONTRACT['groups']:
             self.assertEqual(set(group['verification']), engineering.LANES)
             self.assertTrue(all(requirement in index for requirement in group['requirements']))
