@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restore the isolated CUPS print checks with the reader’s owned print process group and a private writable temporary directory.
+
 - Recover placed marks alongside large valid reviews after an interrupted session.
 
 - Preserve a review when a new revision or edited remark would exceed its metadata limit.
