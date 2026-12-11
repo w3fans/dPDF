@@ -204,7 +204,7 @@ explicit default-app starting states and owner acceptance remain separate gates.
 
 | Milestone | State | Open gates |
 | --- | --- | --- |
-| v0.2.0 | Reader features implemented; v0.1.54 Fedora/hosted evidence recorded; status bar covered | Physical printer output on Fedora and Windows (#3); Windows test machine Windows 11 desktop and print qualification (#4); Wayland/Explorer drops; manual installer/default-app acceptance (v0.1.54 Windows/Fedora automated package qualification recorded); long-document performance; Scenario A recorded on both platforms (#5); owner acceptance |
+| v0.2.0 | Reader features implemented. [v0.1.71 delivery evidence](RELEASE-STATUS.md#v0171--published-and-verified-on-11-december-2026) covers Fedora 44/45 upgrades and desktop checks, hosted Windows and PDFium 8206. | [Physical output on Fedora and Windows](planning/progress/T09-physical-print-2026-11-29.md#operator-cases), Windows workstation checks, Wayland and Explorer file drops, packaged installer and default-app interaction, long-document performance and owner [Scenario A](TESTING.md#scenario-a--first-stable-milestone) on both stable packages. |
 | v0.4.0 | Page operations and simple-overlay signatures implemented and tested; qpdf 11 compatibility restored | Scenarios B/C in external viewers; real scans and printed-ruler size check (#7); Windows test machine retest |
 | v0.6.0 | Remarks/revisions implemented and tested, including remark Undo/Redo; Secure Signature Block is a prototype only | Production preflight/worker; region UI, margins, anchors, templates; warnings; Scenario D in independent editors (#8); digital seal design |
 

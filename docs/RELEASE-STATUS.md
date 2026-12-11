@@ -1,5 +1,34 @@
 # Development preview delivery status
 
+## v0.1.71 — published and verified on 11 December 2026
+
+The preview uses source `914f45f0c5b3298998a7e391ea214761af8a4347`.
+
+| Component | Evidence |
+| --- | --- |
+| Windows MSI, portable ZIP, Fedora binary and source RPMs, and checksums | [GitHub release](https://github.com/w3fans/dPDF/releases/tag/v0.1.71) |
+| Signed Fedora 44 and 45 packages in the shared repository | [COPR build 11475329](https://copr.fedorainfracloud.org/coprs/zvegelj/apps/build/11475329/) |
+| Hosted Windows application checks | [Exact release source validation](https://github.com/w3fans/dPDF/actions/runs/48807875251) |
+| Hosted MSI installation, launch and removal | [Installer workflow](https://github.com/w3fans/dPDF/actions/runs/48807875192) |
+| PDFium 8206 update | [Engine qualification](https://github.com/w3fans/dPDF/pull/143) |
+
+Both signed Fedora packages passed isolated upgrade from v0.1.70, desktop
+launch and removal with preferences, saved marks and the PDF default preserved.
+In private Fedora 45 desktop sessions the exact packaged reader passed native
+chooser, navigation, unchanged Save As, password and error handling, and
+clipboard use with marks and reviews. Native Wayland tab and Find checks passed
+at 100% and 200%. GTK Print to File passed page ranges, cancellation and output
+geometry checks.
+
+In five interleaved runs on a private Fedora 45 Wayland compositor, the signed
+preview displayed the first page of a generated 120-page scan in a median of
+355 ms. The previous preview took 360 ms and GNOME Papers took 574 ms. The
+measurement includes capture overhead and covers one workload.
+
+Stable v0.2.0 still needs the operator walkthrough, Windows workstation
+acceptance and measured paper output on both platforms.
+[Stable acceptance gates](MILESTONES.md#v020--stable-fast-reader)
+
 ## v0.1.59 — published and verified on 2 December 2026
 
 The development preview uses source `b9afaad0f084be9985cf21c4541498585b183518`.

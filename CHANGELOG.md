@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update the stable reader acceptance records with verified v0.1.71 delivery and desktop results.
+
 ## 0.1.71 - 2026-12-11 - Development preview
 
 - Keep generated stable-release validation reports outside the qualified source tree.

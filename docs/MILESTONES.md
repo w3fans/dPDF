@@ -35,11 +35,11 @@ unchanged-byte Save As, CUPS submission, and an optional Windows print helper.
 
 Remaining gates:
 
-Installed Fedora preview evidence is recorded in
-[reader desktop qualification](validation/reader-desktop-preview.md): native
-Wayland diagnostics, normal-session clipboard interoperability, desktop-entry
-launch, generated long-document measurements and GTK print-to-file. This does
-not close the real compositor input, physical-printer or Windows gates below.
+The [v0.1.71 preview record](RELEASE-STATUS.md#v0171--published-and-verified-on-11-december-2026)
+records exact-package Fedora upgrade and desktop checks, native Wayland scaling,
+GTK Print to File and Windows hosted installer checks. Earlier compositor and
+clipboard tests are recorded in [reader desktop qualification](validation/reader-desktop-preview.md).
+The operator cases below remain required for the stable candidate.
 
 - Validate drag-and-drop, keyboard behavior, focus, scroll, tabs, malformed files,
   and resize/HiDPI behavior on Fedora and Windows. Native X11 multi-file drops,
