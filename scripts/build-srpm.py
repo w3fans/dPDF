@@ -51,6 +51,20 @@ def verify_pdfium_sources(source, manifest):
                 raise ValueError('PDFium source archive contains an excluded binary fixture')
 
 
+
+def build_source_rpm(rpmroot, spec, epoch):
+    timestamp = int(epoch)
+    for path in [spec, *(rpmroot / 'SOURCES').iterdir()]:
+        os.utime(path, (timestamp, timestamp))
+    env = dict(os.environ, SOURCE_DATE_EPOCH=str(timestamp))
+    subprocess.run(['rpmbuild', '-bs', '--define', '_topdir ' + str(rpmroot),
+                    '--define', 'dist .fc44', '--define', '_buildhost dpdf-source-builder',
+                    '--define', 'packager dPDF contributors', '--define', 'vendor dPDF',
+                    '--define', 'source_date_epoch_from_changelog 0',
+                    '--define', 'use_source_date_epoch_as_buildtime 1', str(spec)],
+                   check=True, env=env)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--outdir', type=Path, required=True)
@@ -130,9 +144,7 @@ def main():
         else:
             subprocess.run(['python3', 'scripts/collect-pdfium-source.py', '--output', str(pdfium),
                             '--cache', str(work / 'pdfium-cache')], cwd=tree, check=True)
-        subprocess.run(['rpmbuild', '-bs', '--define', '_topdir ' + str(rpmroot),
-                        '--define', 'dist .fc44', '--define', '_buildhost dpdf-source-builder',
-                        '--define', 'packager dPDF contributors', '--define', 'vendor dPDF', str(spec)], check=True)
+        build_source_rpm(rpmroot, spec, epoch)
         built = list((rpmroot / 'SRPMS').glob('*.src.rpm'))
         if len(built) != 1:
             raise ValueError('Expected exactly one dPDF source RPM')
