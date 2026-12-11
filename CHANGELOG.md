@@ -15,6 +15,7 @@
 - Update the bundled PDFium to 8206 for the December PDF parser and JPEG decoding security fixes.
 - Make source RPM checksums repeatable for the same commit, source inputs and RPM toolchain.
 - Pass the selected Windows installer report ref as data when generating the report.
+- Correct reader benchmark flags at the 10% threshold and when a zero baseline increases.
 
 ## 0.1.70 - 2026-12-04 - Development preview
 
