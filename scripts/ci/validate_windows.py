@@ -257,7 +257,7 @@ def main():
         runtimes = prepare(root / 'runtime')
         report['runtimes'] = runtimes
         env.update(DPDF_PDFIUM_LIBRARY=runtimes['pdfium'], DPDF_QPDF_BINARY=runtimes['qpdf'])
-        binary = target / 'release' / 'dpdf.exe'
+        binary = root / 'dpdf.exe'
         cargo = shutil.which('cargo.exe')
         if not cargo:
             raise RuntimeError('Native cargo.exe is unavailable to this runner account')
@@ -287,8 +287,7 @@ def main():
         report['artifact_identity'] = artifact_identity
         artifact_root = Path(os.environ.get('DPDF_NATIVE_ARTIFACT_ROOT') or cache)
         cached_binary = artifact_cache.load(artifact_root, artifact_identity)
-        if cached_binary is not None:
-            binary = cached_binary
+        immutable = cached_binary
         build_ok = False
         probe_report = output / 'block-probe.json'
         tests = plan(source, binary, runtimes['pdfium'], runtimes['qpdf'],
@@ -325,10 +324,10 @@ def main():
                         '--binary', str(produced)], source, env, version_log, 60):
                     raise RuntimeError('Built binary version verification failed')
                 immutable = artifact_cache.store(artifact_root, artifact_identity, produced)
-                for _, future, _ in tests:
-                    future[:] = [str(immutable) if str(arg) == str(binary) else arg for arg in future]
-                binary = immutable
                 report['artifact_reused'] = False
+            if name == 'build' and code == 0:
+                # CreateProcess can reject the deeply nested artifact-cache path on Windows.
+                shutil.copyfile(immutable, binary)
             if name == 'block-probe':
                 try:
                     report['block_probe'] = load_block_report(probe_report, report['binary_sha256'])
