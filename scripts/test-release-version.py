@@ -3,6 +3,7 @@
 import argparse
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -231,6 +232,66 @@ class ReleaseVersionTests(unittest.TestCase):
         with (self.root / 'README.md').open('a') as stream:
             stream.write('MadeWithSlint-logo-whitebg.png\n')
         self.assertEqual(release.verify()['tag'], 'v0.1.1')
+
+
+@unittest.skipUnless(shutil.which('bash') and shutil.which('flock'), 'Fedora release adapter tools required')
+class ReleaseReportTests(unittest.TestCase):
+    def test_stable_reports_preserve_tracked_validation(self):
+        names = {
+            'reader-benchmark-latest.json', 'shared-reader-memory-latest.json',
+            'rust-block-latest.json', 'poppler-latest.json',
+            'combined-block-prototype-latest.json', 'block-geometry-latest.json',
+        }
+        cases = (
+            ('stable', 'stable', 'target/release-qualification'),
+            ('patch', 'development-preview', 'docs/validation'),
+        )
+        for intent, channel, destination in cases:
+            with self.subTest(intent=intent), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for name in ('bin', 'scripts', 'authority', 'docs/validation'):
+                    (root / name).mkdir(parents=True)
+                shutil.copy2(ROOT / 'release.sh', root)
+                for name in names:
+                    (root / 'docs/validation' / name).write_text('tracked\n')
+
+                # Exercise the actual shell adapter with local stand-ins for builds,
+                # report generation and the separate registered publisher.
+                scripts = {
+                    'bin/git': 'exit 0', 'bin/cargo': 'exit 0', 'build': 'exit 0',
+                    'scripts/sync-release.sh': 'touch synchronized',
+                    'authority/release.sh': 'test "$1" = publish-release && touch published',
+                    'bin/python3': """set -eu
+case "$*" in
+    'scripts/release-version.py verify --channel') printf '%s\\n' "$FIXTURE_CHANNEL" ;;
+    'scripts/release-version.py prepare --intent '*) touch .agents/runtime/preview-pending.json ;;
+esac
+while [ "$#" -gt 0 ]; do
+    if [ "$1" = --output ]; then
+        printf 'generated\\n' > "$2"
+        break
+    fi
+    shift
+done
+""",
+                }
+                for name, script in scripts.items():
+                    path = root / name
+                    path.write_text(f'#!/bin/sh\n{script}\n')
+                    path.chmod(0o755)
+                env = dict(PATH=f'{root / "bin"}{os.pathsep}{os.environ["PATH"]}',
+                           FIXTURE_CHANNEL=channel, DPDF_RELEASE_CHECKOUT=str(root / 'authority'),
+                           DPDF_PDFIUM_LIBRARY='engine', DPDF_QPDF_BINARY='qpdf',
+                           DPDF_TEST_READER_BENCHMARK='1', DPDF_READER_BASELINE_BINARY='reference',
+                           DPDF_TEST_POPPLER='1', DPDF_TEST_BLOCK_PROTOTYPE='1', DPDF_TEST_BLOCK_GEOMETRY='1')
+                subprocess.run(['bash', 'release.sh', intent], cwd=root, env=env, check=True, timeout=10)
+                self.assertTrue((root / 'published').is_file())
+                for name in sorted(names):
+                    report = root / destination / name
+                    self.assertTrue(report.is_file(), f'Report was not generated at {destination}/{name}')
+                    self.assertEqual(report.read_text(), 'generated\n')
+                    expected = 'tracked\n' if channel == 'stable' else 'generated\n'
+                    self.assertEqual((root / 'docs/validation' / name).read_text(), expected)
 
 
 if __name__ == '__main__':

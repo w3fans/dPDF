@@ -943,6 +943,32 @@ impl SmokeCheck {
                         anyhow::bail!("Showing remarks applied the unsubmitted revision filter");
                     }
                     app.filter_reviews(ui, 0);
+                    if mode == "edit" {
+                        let initial_view = app.tabs[app.active].view.clone();
+                        let final_page = app.tabs[app.active].info.pages.len() - 1;
+                        app.tabs[app.active].view.mode = ViewMode::Continuous;
+                        app.go_to(ui, 0);
+                        if ui.get_review_tiles().row_count() != 3
+                            || ui.get_mark_tiles().row_count() != 1
+                        {
+                            anyhow::bail!("Continuous layout lost visible remarks or the mark");
+                        }
+                        app.go_to(ui, final_page);
+                        if ui.get_review_tiles().row_count() != 0
+                            || ui.get_mark_tiles().row_count() != 0
+                        {
+                            anyhow::bail!("Continuous layout retained offscreen overlay tiles");
+                        }
+                        app.go_to(ui, 0);
+                        if ui.get_review_tiles().row_count() != 3
+                            || ui.get_mark_tiles().row_count() != 1
+                        {
+                            anyhow::bail!("Returning to page one did not restore its overlays");
+                        }
+                        app.tabs[app.active].view = initial_view;
+                        app.relayout(ui, true);
+                        println!("review: navigating away and back restores visible overlays");
+                    }
                     ui.set_sidebar_tab(2);
                     app.rebuild_sidebar(ui);
                     ui.set_review_tool(1);
@@ -1343,7 +1369,25 @@ impl SmokeCheck {
     fn recovery_advance(&mut self, app: &mut Application, ui: &Workspace, mode: &str) {
         let result = (|| -> anyhow::Result<()> {
             match self.stage {
-                0 if mode != "clear" && ui.get_has_recovery() && !ui.get_recovery_busy() => {
+                0 if mode == "close-disconnected" && app.pages.iter().any(|page| page.ready) => {
+                    app.recovery
+                        .as_mut()
+                        .ok_or_else(|| anyhow::anyhow!("Recovery worker was not started"))?
+                        .finish();
+                    app.close(ui, app.active);
+                    if ui.get_has_document()
+                        || !ui.get_status().contains("Existing drafts were kept")
+                    {
+                        anyhow::bail!("Closing the last tab hid the recovery cleanup failure");
+                    }
+                    println!("recovery: closing the last tab reports unavailable cleanup");
+                    let _ = slint::quit_event_loop();
+                    self.stage = 6;
+                }
+                0 if matches!(mode, "read" | "discard")
+                    && ui.get_has_recovery()
+                    && !ui.get_recovery_busy() =>
+                {
                     app.recover_draft(ui, mode == "discard");
                     self.stage = 1;
                 }
@@ -1545,7 +1589,10 @@ impl SmokeCheck {
             return;
         }
         if let Ok(mode) = std::env::var("DPDF_SMOKE_RECOVERY")
-            && (mode == "read" || mode == "discard" || mode == "clear")
+            && matches!(
+                mode.as_str(),
+                "read" | "discard" | "clear" | "close-disconnected"
+            )
         {
             self.recovery_advance(app, ui, &mode);
             return;
@@ -1575,6 +1622,20 @@ impl SmokeCheck {
                     tab.info.pages.len(),
                     tab.info.bookmarks.len()
                 );
+                // Hold a zero-capacity receiver without polling it so the send
+                // deterministically returns Full, then restore the real worker.
+                let page = tab.view.page;
+                let (blocked, _reader) = std::sync::mpsc::sync_channel(0);
+                let worker = std::mem::replace(&mut app.worker.commands, blocked);
+                app.select_text(ui, page, (0.0, 0.0), (1.0, 1.0), true);
+                app.worker.commands = worker;
+                let status = ui.get_status();
+                app.copy_text(ui);
+                if app.selection.is_some() || app.copy_when_ready || ui.get_status() != status {
+                    self.failure = Some("Rejected text extraction left a pending selection".into());
+                    let _ = slint::quit_event_loop();
+                    return;
+                }
                 let placement = &app.layout.as_ref().unwrap().pages[0];
                 let position = |x: f32, y: f32| {
                     slint::LogicalPosition::new(

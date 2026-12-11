@@ -131,6 +131,7 @@ def main():
                 if case_name == 'edit':
                     assert 'remark Undo/Redo restored remarks and revisions' in report
                     assert 'revision selector state follows current filter and preserves hidden remarks and marks' in report
+                    assert 'navigating away and back restores visible overlays' in report
                     assert 'exhausted Review history does not consume independent mark Undo or Redo' in report
                     assert 'focused text owns Undo/Redo without changing document history' in report
                 subprocess.run([qpdf, '--check', str(output)], capture_output=True, check=True)

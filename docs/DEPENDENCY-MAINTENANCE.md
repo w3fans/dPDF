@@ -5,7 +5,7 @@ Inventory checked 2026-11-13 against source baseline
 The initial snapshot is T19 inventory/procedure work. Subsequent scoped updates
 are recorded below; no new installer acceptance follows from them. [Release status](RELEASE-STATUS.md) retains published evidence.
 
-The development preview uses PDFium `chromium/8125` and `pdfium-render` 0.9.5.
+The published v0.1.70 preview uses PDFium `chromium/8125` and `pdfium-render` 0.9.5.
 The [30 November decision](#pdfium-patch-decision-30-november-2026) records the
 reviewed advisory mappings and paired source/runtime. Both Fedora source builds
 and the hosted Windows package passed in [v0.1.59](RELEASE-STATUS.md).
@@ -26,8 +26,8 @@ people or services. An unavailable reviewer/operator is a pending gate.
 | Component | Current configuration | Source of truth / update coupling |
 | --- | --- | --- |
 | Rust | Edition 2024, declared minimum 1.92; hosted workflows install stable | Cargo.toml, build.ps1 and CI; record actual rustc/Cargo/MSVC versions per artifact. Minimum version is not an exact compiler pin; test declared minimum separately before claiming MSRV support. |
-| PDFium binding | pdfium-render =0.9.5 with pdfium_8125, thread_safe and image_025 | Change API selection in Cargo.toml and Cargo.lock together with engine revision and distributions. Preserve engine-thread ownership. |
-| PDFium runtime | chromium/8125, Fedora root revision 43d55e429cf72c21e9a1e60475b50feefa16fda9 | packaging/fedora/pdfium-sources.json includes dependency revisions. Linux CI URL/hash in ci.yml. Windows URL/hash in scripts/ci/runtime.py. Fedora builds source rather than repackaging downloaded binaries. |
+| PDFium binding | pdfium-render =0.9.5 with pdfium_8125, thread_safe and image_025 | Verify the selected API against each engine revision and its distributions. Preserve engine-thread ownership. |
+| PDFium runtime | chromium/8206, Fedora root revision 9469fd74d12d2ed03cbbf600962d95cb032bf7b9 | packaging/fedora/pdfium-sources.json includes dependency revisions. Linux CI URL/hash in ci.yml. Windows URL/hash in scripts/ci/runtime.py. Fedora builds source rather than repackaging downloaded binaries. |
 | UI | Slint and slint-build =1.18.1, software renderer/Winit 0.30 ABI | Cargo.toml/lock and retained GPL/desktop attribution texts; review binding/compiler/license compatibility together. |
 | Vendored Winit | 0.30.13 plus bounded Wayland receive changes | third_party/winit/DPDF_PATCH.md: upstream e9809ef54b18499bb4f2cac945719ecc2a61061b, archive SHA256 a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d. Retain patch provenance and upstream license. |
 | Vendored Softbuffer | 0.4.8 plus Wayland buffer-age reset on resize | [Source and patch](../third_party/softbuffer/dPDF-VENDORED.md). Preserve the upstream notice bytes and replay mixed-scale Wayland moves before retiring the patch. |
@@ -39,9 +39,9 @@ people or services. An unavailable reviewer/operator is a pending gate.
 | System print libraries | GTK3, GLib/GObject, Cairo, CUPS | Distribution-managed; record package versions in native print receipts. No new bundled copy. |
 
 Linux CI PDFium archive SHA256:
-`e1c3ce6e270cb5e0c20816b379ad9f2c1309972697c505f508de92bf5e7d6659`.
+`d9a0530e58ba813240eb699ad47c1c699e4dd6f967941b4a76ca1e9e61f38d89`.
 Windows PDFium archive SHA256:
-`9a964261760cff52570aabf038ab346d3a5034dd8b30d0d5fe8861235d356b8b`.
+`6b24b1d1247e2471ef90042546ec8500bffc3d6948b03c367bc148e87dd45489`.
 Windows qpdf archive SHA256:
 `db87077e683630c1217e0e8f9a20a9749d952ab676e881c3689187763a5de25d`.
 The two candidate PDFium archives were freshly downloaded and verified against
@@ -331,3 +331,12 @@ passed the hosted Linux and Windows regression suites with this pair. Fedora
 The dependency decision covers the mapped fixes and this source/runtime pair.
 Release installation, native desktop and physical print checks retain their
 separate criteria and evidence.
+
+## PDFium update for the December 2026 advisory
+
+The [December security release](https://chromereleases.googleblog.com/2026/12/)
+lists CVE-2026-147995 in PDF object traversal and CVE-2026-148027 in JPEG decoding.
+The fixes are absent from 8125 and present in the 8206 candidate. The same release
+lists CVE-2026-147964 and CVE-2026-147868 in XFA code, which the dPDF runtime builds
+disable. Keep the existing binding API while qualifying its use with the newer
+engine. See the [package qualification checklist](https://github.com/w3fans/dPDF/issues/142).

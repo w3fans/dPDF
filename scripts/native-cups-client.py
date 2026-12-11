@@ -1,5 +1,5 @@
 """UI client for the disposable loopback-only print server; generated PDF only."""
-import argparse, importlib.util, json, os, subprocess, time
+import argparse, importlib.util, json, os, signal, subprocess, time
 from pathlib import Path
 p = argparse.ArgumentParser()
 p.add_argument('--binary', type=Path, required=True)
@@ -20,13 +20,21 @@ report = dict(status='FAIL', physical_printer=False, range=a.range, cancel=a.can
 process = None
 try:
     with display.display(a.outdir, 'Xvfb') as env:
-        env.update(GTK_PRINT_BACKENDS='cups', GTK_USE_PORTAL='0', LC_ALL='C.UTF-8', GSETTINGS_BACKEND='memory', DPDF_PDFIUM_LIBRARY=os.environ['DPDF_PDFIUM_LIBRARY'])
+        env.update(GTK_PRINT_BACKENDS='cups', GTK_USE_PORTAL='0', LC_ALL='C.UTF-8',
+                   GSETTINGS_BACKEND='memory', TMPDIR=str(a.outdir),
+                   DPDF_PDFIUM_LIBRARY=os.environ['DPDF_PDFIUM_LIBRARY'])
         assert env['CUPS_SERVER'].startswith('127.0.0.1:')
         data = a.source.read_bytes()
         started = time.monotonic()
         if a.expect_failure:
             assert env.get('DPDF_PRIVATE_PROXY_REFUSES_PRINT_JOB') == '1', 'A controlled refusal proxy is required'
-        process = subprocess.Popen([str(a.binary), '--native-print', str(a.source), '6', a.range, 'actual', 'dPDF-controlled'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+        # Match the reader's owned process group for the production print host.
+        process = subprocess.Popen(
+            [str(a.binary), '--native-print', str(a.source), '6', a.range,
+             'actual', 'dPDF-controlled'],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            env=env, start_new_session=True,
+        )
         process.stdin.write(data)
         process.stdin.close()
         process.stdin = None
@@ -86,13 +94,18 @@ try:
 except Exception as e:
     report['error'] = str(e)
 finally:
-    if process and process.poll() is None:
-        process.terminate()
+    if process:
+        # Clean up any helper that remained in this fixture's process group.
         try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        if process.stdout and not process.stdout.closed:
+            stdout, stderr = process.communicate(timeout=5)
+            (a.outdir / 'stdout.json').write_bytes(stdout)
+            (a.outdir / 'stderr.log').write_bytes(stderr)
+        else:
             process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
     (a.outdir / 'client-report.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2), flush=True)
 raise SystemExit(0 if report['status'] == 'PASS' else 1)
