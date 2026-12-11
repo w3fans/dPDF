@@ -49,6 +49,12 @@ if not supports('-fdiagnostics-show-inlining-chain'):
     old = 'cflags += [ "-fdiagnostics-show-inlining-chain" ]'
     assert text.count(old) == 1
     text = text.replace(old, '# Inlining-chain diagnostics unavailable in the distro compiler.')
+# Chromium opts out of module-local inlining hints. Older Fedora Clang
+# versions lack the hint entirely and reject the opt-out flag too.
+module_hint_opt_out = 'cflags += [ "-fno-module-local-hints" ]'
+if module_hint_opt_out in text and not supports('-fno-module-local-hints'):
+    assert text.count(module_hint_opt_out) == 1
+    text = text.replace(module_hint_opt_out, '# Module-local inlining hints are unavailable.')
 if not supports('-fno-lifetime-dse'):
     assert supports('-Xclang', '-disable-lifetime-markers')
     old = 'cflags += [ "-fno-lifetime-dse" ]'
