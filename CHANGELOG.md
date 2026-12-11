@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve Windows validation failure and cleanup details and make artifact-cache writes recoverable.
+
 - Recover placed marks alongside large valid reviews after an interrupted session.
 
 - Preserve a review when a new revision or edited remark would exceed its metadata limit.
