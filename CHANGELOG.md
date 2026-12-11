@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep recovery available when more than 256 local drafts exist and preserve the older drafts.
+
 - Run Windows validation from a short executable path and verify the staged binary before launching it.
 
 - Preserve Windows validation failure and cleanup details and make artifact-cache writes recoverable.
