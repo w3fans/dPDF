@@ -5,7 +5,7 @@
 A compact native PDF workspace for Fedora Linux and Windows. Rust core, Slint UI,
 PDFium rendering, and qpdf page assembly. No Electron.
 
-**Current version: 0.1.70 — reader development preview.** v0.2.0 is reserved for
+**Current version: 0.1.71 — reader development preview.** v0.2.0 is reserved for
 the first stable reader milestone after Fedora and Windows acceptance, including
 printing. The preview is not the completed v0.2.0 milestone.
 
@@ -56,7 +56,7 @@ one-build/one-CPU/2-GiB limits. Do not bypass the wrapper to compile locally.
 `build.sh` delegates to `./build`. Dependencies and compilation caches stay on remote build service;
 final executables download to `target/` here.
 
-PDFium is loaded at runtime. Use the matching **8125** distribution and set:
+PDFium is loaded at runtime. Use the pinned **8206** distribution and set:
 
 ```sh
 export DPDF_PDFIUM_LIBRARY=/path/to/pdfium/lib/libpdfium.so

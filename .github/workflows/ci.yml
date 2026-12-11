@@ -24,8 +24,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: '0'
-  PDFIUM_URL: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8125/pdfium-linux-x64.tgz
-  PDFIUM_SHA256: e1c3ce6e270cb5e0c20816b379ad9f2c1309972697c505f508de92bf5e7d6659
+  PDFIUM_URL: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8206/pdfium-linux-x64.tgz
+  PDFIUM_SHA256: d9a0530e58ba813240eb699ad47c1c699e4dd6f967941b4a76ca1e9e61f38d89
 
 jobs:
   policy:
@@ -64,8 +64,10 @@ jobs:
           python3 scripts/ci/test_resolve_ref.py
           python3 scripts/test-cargo-notices.py
           python3 scripts/test-pdfium-source.py
+          python3 scripts/test-print-qualification.py
           python3 scripts/test-print-dialog.py
           python3 scripts/test-print-benchmark.py
+          python3 scripts/test-compare-reader.py
           python3 scripts/test-rpm-publication.py
 
       - name: Engineering policy and portable fixture contracts
@@ -155,7 +157,7 @@ jobs:
           python3 scripts/ci/collect_notices.py --source . --cargo "$(command -v cargo)" \
             --target x86_64-unknown-linux-gnu --retained packaging/licenses/rust/inventory-linux.json \
             --output "$RUNNER_TEMP/linux-validation/notices"
-      - name: Pinned PDFium 8125
+      - name: Pinned PDFium 8206
         id: pdfium
         run: |
           set -euo pipefail

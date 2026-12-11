@@ -123,6 +123,12 @@ recorded. The installed 0rig controller selects the version. GitHub, the
 Windows installer publisher and the COPR operator verify the exact tag and
 publish it in the stable channel.
 
+The stable release adapter keeps its generated validation reports in
+`target/release-qualification/` in the editable checkout. Retain them with the
+qualification evidence for the stamped candidate. This directory is excluded
+from release synchronization, so rerunning verification leaves the candidate's
+source files intact.
+
 Align the installed project policy with the repository's even-minor stable
 and odd-minor beta settings. Before promoting a milestone, check the result
 calculated by the controller with the installed policy. Its result must match

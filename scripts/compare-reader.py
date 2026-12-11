@@ -2,6 +2,7 @@
 """Interleaved same-machine ordinary-path measurements; flags need investigation, not acceptance."""
 import argparse
 from datetime import datetime, timezone
+from decimal import Decimal
 import hashlib
 import importlib.util
 import json
@@ -87,9 +88,17 @@ def main():
                     values['process_peak_kib'] = statistics.median(x['process_peak_kib'] for x in data)
                 return values
             medians = {role: metrics(data) for role, data in runs.items()}
-            delta = {key: (medians['candidate'][key] / value - 1) * 100
-                     for key, value in medians['baseline'].items() if value > 0}
-            flagged = [key for key, value in delta.items() if value > 10]
+            delta = {}
+            flagged = []
+            for key, value in medians['baseline'].items():
+                baseline = Decimal(str(value))
+                candidate = Decimal(str(medians['candidate'][key]))
+                increase = (candidate - baseline) * 100
+                # A zero baseline can exceed the guard without a defined percentage.
+                if increase > baseline * report['threshold_percent']:
+                    flagged.append(key)
+                if baseline > 0:
+                    delta[key] = float(increase / baseline)
             report['cases'].append(dict(name=name, input_sha256=digest(fixture), runs=runs,
                                         median=medians, change_percent=delta, investigate=flagged))
             args.output.write_text(json.dumps(report, indent=2) + '\n')

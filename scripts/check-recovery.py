@@ -28,7 +28,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='dpdf-recovery-') as directory:
         folder = Path(directory)
         with private.display(folder, args.xvfb) as display_env:
-            for scenario in ('changed', 'missing', 'discard', 'clear'):
+            for scenario in ('changed', 'missing', 'discard', 'clear', 'close-disconnected'):
                 case = folder / scenario
                 case.mkdir()
                 source = case / 'contract.pdf'
@@ -56,6 +56,14 @@ def main():
                 assert 'durable checkpoint written' in run('write')
                 drafts = list((data / 'recovery').glob('*.dpdf'))
                 assert len(drafts) == 1
+                if scenario == 'close-disconnected':
+                    draft = drafts[0].read_bytes()
+                    assert 'closing the last tab reports unavailable cleanup' in run(scenario)
+                    assert list((data / 'recovery').glob('*.dpdf')) == drafts
+                    assert drafts[0].read_bytes() == draft
+                    assert source.read_bytes() == sample.make_pdf(50)
+                    print('PASS: last-tab close exposes unavailable recovery cleanup and keeps the draft')
+                    continue
                 if scenario == 'changed':
                     source.write_bytes(sample.make_pdf(3))
                 if scenario == 'missing':
