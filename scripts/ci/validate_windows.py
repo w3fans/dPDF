@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 # The optional embedded Python has an isolated sys.path.
@@ -208,11 +209,47 @@ def write_report(report, output):
               for item in report['checks']]
     if 'error' in report:
         lines += ['', 'Preflight/finalization error: ' + report['error']]
+    if report.get('fixture_cleanup', {}).get('status') == 'FAIL':
+        lines += ['', 'Fixture cleanup failed: ' + report['fixture_cleanup']['error']]
     if 'notice_inventory_status' in report:
         lines += ['', 'Dependency notice collection: ' + report['notice_inventory_status'] + ' (inventory only).']
     lines += ['', 'Limits: one build job, one logical CPU equivalent, 2 GiB aggregate child memory.',
               '', 'Unqualified by this lane: ' + '; '.join(report['unqualified']) + '.', '']
     (output / 'README.md').write_text('\n'.join(lines), encoding='utf-8')
+
+
+def run_preflight(name, command, source, env, output, report, timeout):
+    log = output / 'logs' / (name + '.log')
+    report['active_check'] = name
+    write_report(report, output)
+    started = time.monotonic()
+    code = run(command, source, env, log, timeout)
+    report['checks'].append(dict(name=name, status='PASS' if code == 0 else 'FAIL',
+                                 exit_code=code, seconds=round(time.monotonic() - started, 3)))
+    report.pop('active_check', None)
+    if code == 124:
+        raise RuntimeError(f'{name} timed out after {timeout} seconds; see {log.name}')
+    if code:
+        raise RuntimeError(f'{name} exited with code {code}; see {log.name}')
+
+
+def clean_fixtures(workspace, report):
+    for delay in (0.0, 0.1, 0.3, 0.6):
+        if delay:
+            time.sleep(delay)
+        try:
+            workspace.cleanup()
+        except PermissionError as error:
+            failure = error
+        except OSError as error:
+            failure = error
+            break
+        else:
+            report['fixture_cleanup'] = dict(status='PASS')
+            return
+    report['fixture_cleanup'] = dict(status='FAIL', error=str(failure))
+    report['status'] = 'FAIL'
+    print(f'Fixture cleanup failed: {failure}', flush=True)
 
 
 def main():
@@ -232,7 +269,7 @@ def main():
                                'installer and default-app integration'])
     if args.lane != 'desktop':
         report['unqualified'].append('interactive windows, password/recovery UI and native print dialog')
-    root = None
+    workspace = None
     try:
         if os.name != 'nt' or ctypes.sizeof(ctypes.c_void_p) != 8:
             raise RuntimeError('This validator requires native 64-bit Windows')
@@ -246,8 +283,8 @@ def main():
                                            and context['input_desktop_accessible']):
             raise RuntimeError('Desktop tests require a dedicated logged-in, visible, accessible input desktop; never Session 0')
         admission()
-        import tempfile
-        root = Path(tempfile.mkdtemp(prefix='dpdf-validation-')).resolve()
+        workspace = tempfile.TemporaryDirectory(prefix='dpdf-validation-')
+        root = Path(workspace.name).resolve()
         # Job-limited Cargo uses its own cache outside the source checkout.
         cache = Path(os.environ.get('DPDF_CI_ROOT', os.environ.get('RUNNER_TEMP', str(root))))
         target = cache / 'dpdf-msvc-target'
@@ -262,16 +299,13 @@ def main():
         if not cargo:
             raise RuntimeError('Native cargo.exe is unavailable to this runner account')
         # Toolchain commands are also under the same Job Object limits.
-        contract_log = output / 'logs' / 'ci-contract.log'
-        if run([sys.executable, str(Path(__file__).with_name('test_ci.py'))], source, env, contract_log, 60):
-            raise RuntimeError('Native CI contract/process-tree checks failed; see log')
-        report['checks'].append(dict(name='ci-contract', status='PASS'))
-        parser_log = output / 'logs' / 'powershell-syntax.log'
+        run_preflight('ci-contract',
+                      [sys.executable, '-u', str(Path(__file__).with_name('test_ci.py')), '-v'],
+                      source, env, output, report, 180)
         parser_script = Path(__file__).with_name('check-powershell.ps1')
-        if run(['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-                '-File', str(parser_script), '-Source', str(source)], source, env, parser_log, 60):
-            raise RuntimeError('PowerShell source parsing failed; see log')
-        report['checks'].append(dict(name='powershell-syntax', status='PASS'))
+        run_preflight('powershell-syntax',
+                      ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+                       '-File', str(parser_script), '-Source', str(source)], source, env, output, report, 60)
         for name, command in [('toolchain', [cargo, '-vV']), ('compiler', ['rustc.exe', '-vV'])]:
             log = output / 'logs' / (name + '.log')
             if run(command, source, env, log, 120):
@@ -365,10 +399,10 @@ def main():
         report['error'] = str(error)
         print(f'Validation failed: {error}', flush=True)
     finally:
+        if workspace is not None:
+            clean_fixtures(workspace, report)
         report['finished_at'] = datetime.now(timezone.utc).isoformat()
         write_report(report, output)
-        if root:
-            shutil.rmtree(root, ignore_errors=True)
     return 0 if report['status'] == 'PASS' else 1
 
 
