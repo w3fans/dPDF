@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify copied print qualification fixtures against their checksums before testing.
+
 - Restore the isolated CUPS print checks with the reader’s owned print process group and a private writable temporary directory.
 
 - Recover placed marks alongside large valid reviews after an interrupted session.
