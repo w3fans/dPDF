@@ -123,7 +123,7 @@ def main():
                 shutil.copy2(vendor_archive, cached)
                 cached_info.write_text(json.dumps(dict(lock_sha256=lock_digest,
                         archive_sha256=sha256_file(cached))) + '\n')
-        pdfium = sources / 'pdfium-8125-source.tar.gz'
+        pdfium = sources / 'pdfium-8206-source.tar.gz'
         if args.pdfium_sources:
             verify_pdfium_sources(args.pdfium_sources, tree / 'packaging/fedora/pdfium-sources.json')
             shutil.copy2(args.pdfium_sources, pdfium)
