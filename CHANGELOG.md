@@ -3,12 +3,13 @@
 ## Unreleased
 
 - Keep generated stable-release validation reports outside the qualified source tree.
-
 - Recover placed marks alongside large valid reviews after an interrupted session.
-
 - Preserve a review when a new revision or edited remark would exceed its metadata limit.
-
 - Skip existing labels when automatically naming a new review revision.
+- Clear the text selection when a busy reader cannot start extraction.
+- Keep tab closing responsive when local recovery is busy.
+- Report when the recovery worker cannot accept a restore or delete request.
+- Link stable milestone gates to their current operator checklists.
 
 ## 0.1.70 - 2026-12-04 - Development preview
 
