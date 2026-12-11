@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report when the recovery worker cannot accept a restore or delete request.
+
 - Link stable milestone gates to their current operator checklists.
 
 - Recover placed marks alongside large valid reviews after an interrupted session.
