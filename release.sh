@@ -36,6 +36,13 @@ if [[ "${1:-}" =~ ^(patch|minor|major|beta|stable)$ ]]; then
     PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-cargo-notices.py --target windows
     PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-desktop.py
     python3 scripts/release-version.py prepare --intent "$intent"
+    validation_reports=docs/validation
+    if [[ "$(python3 scripts/release-version.py verify --channel)" == stable ]]; then
+        # Local results contain timestamps and binary hashes. Keep them out of the
+        # prequalified stable source tree and the synchronized publication checkout.
+        validation_reports=target/release-qualification
+        mkdir -p "$validation_reports"
+    fi
     cargo fmt --check
     cargo test --locked --release
     cargo clippy --locked -- -D warnings
@@ -47,10 +54,10 @@ if [[ "${1:-}" =~ ^(patch|minor|major|beta|stable)$ ]]; then
     PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-reader.py --binary target/release/dpdf --pdfium "$DPDF_PDFIUM_LIBRARY"
     PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-engine-paths.py --binary target/release/dpdf --pdfium "$DPDF_PDFIUM_LIBRARY"
     benchmark_args=(--geometry-only)
-    if [[ -n "${DPDF_TEST_READER_BENCHMARK:-}" ]]; then benchmark_args=(--output docs/validation/reader-benchmark-latest.json); fi
+    if [[ -n "${DPDF_TEST_READER_BENCHMARK:-}" ]]; then benchmark_args=(--output "$validation_reports/reader-benchmark-latest.json"); fi
     PYTHONDONTWRITEBYTECODE=1 python3 scripts/benchmark-reader.py --binary target/release/dpdf --pdfium "$DPDF_PDFIUM_LIBRARY" "${benchmark_args[@]}"
     if [[ -n "${DPDF_READER_BASELINE_BINARY:-}" ]]; then
-        PYTHONDONTWRITEBYTECODE=1 python3 scripts/benchmark-buffers.py --binary target/release/dpdf --baseline-binary "$DPDF_READER_BASELINE_BINARY" --pdfium "$DPDF_PDFIUM_LIBRARY" --output docs/validation/shared-reader-memory-latest.json
+        PYTHONDONTWRITEBYTECODE=1 python3 scripts/benchmark-buffers.py --binary target/release/dpdf --baseline-binary "$DPDF_READER_BASELINE_BINARY" --pdfium "$DPDF_PDFIUM_LIBRARY" --output "$validation_reports/shared-reader-memory-latest.json"
     fi
     PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-pages.py --binary target/release/dpdf --pdfium "$DPDF_PDFIUM_LIBRARY" --qpdf "$DPDF_QPDF_BINARY"
     PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-marks.py --binary target/release/dpdf
@@ -60,15 +67,15 @@ if [[ "${1:-}" =~ ^(patch|minor|major|beta|stable)$ ]]; then
     PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-aliases.py --binary target/release/dpdf --pdfium "$DPDF_PDFIUM_LIBRARY" --qpdf "$DPDF_QPDF_BINARY"
     block_args=()
     if [[ -n "${DPDF_TEST_POPPLER:-}" ]]; then block_args+=(--poppler); fi
-    PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-block-rust.py --binary target/release/dpdf --pdfium "$DPDF_PDFIUM_LIBRARY" --qpdf "$DPDF_QPDF_BINARY" "${block_args[@]}" --output docs/validation/rust-block-latest.json
+    PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-block-rust.py --binary target/release/dpdf --pdfium "$DPDF_PDFIUM_LIBRARY" --qpdf "$DPDF_QPDF_BINARY" "${block_args[@]}" --output "$validation_reports/rust-block-latest.json"
     if [[ -n "${DPDF_TEST_POPPLER:-}" ]]; then
-        PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-poppler.py --binary target/release/dpdf --pdfium "$DPDF_PDFIUM_LIBRARY" --qpdf "$DPDF_QPDF_BINARY" --output docs/validation/poppler-latest.json
+        PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-poppler.py --binary target/release/dpdf --pdfium "$DPDF_PDFIUM_LIBRARY" --qpdf "$DPDF_QPDF_BINARY" --output "$validation_reports/poppler-latest.json"
     fi
     if [[ -n "${DPDF_TEST_BLOCK_PROTOTYPE:-}" ]]; then
-        PYTHONDONTWRITEBYTECODE=1 python3 scripts/probe-combined-block.py --binary target/release/dpdf --pdfium "$DPDF_PDFIUM_LIBRARY" --qpdf "$DPDF_QPDF_BINARY" --output docs/validation/combined-block-prototype-latest.json
+        PYTHONDONTWRITEBYTECODE=1 python3 scripts/probe-combined-block.py --binary target/release/dpdf --pdfium "$DPDF_PDFIUM_LIBRARY" --qpdf "$DPDF_QPDF_BINARY" --output "$validation_reports/combined-block-prototype-latest.json"
     fi
     if [[ -n "${DPDF_TEST_BLOCK_GEOMETRY:-}" ]]; then
-        PYTHONDONTWRITEBYTECODE=1 python3 scripts/probe-block-geometry.py --binary target/release/dpdf --pdfium "$DPDF_PDFIUM_LIBRARY" --qpdf "$DPDF_QPDF_BINARY" --output docs/validation/block-geometry-latest.json
+        PYTHONDONTWRITEBYTECODE=1 python3 scripts/probe-block-geometry.py --binary target/release/dpdf --pdfium "$DPDF_PDFIUM_LIBRARY" --qpdf "$DPDF_QPDF_BINARY" --output "$validation_reports/block-geometry-latest.json"
     fi
     if [[ -n "${DPDF_TEST_XVFB:-}" ]]; then
         PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-file-drop.py --binary target/release/dpdf --pdfium "$DPDF_PDFIUM_LIBRARY" --xvfb "$DPDF_TEST_XVFB"
