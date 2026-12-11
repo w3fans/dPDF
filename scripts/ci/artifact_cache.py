@@ -112,12 +112,28 @@ def store(cache, expected, binary):
         if digest(destination) != checksum:
             raise ValueError('Existing immutable artifact differs')
     else:
-        shutil.copyfile(binary, destination)
+        with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as stream:
+            staged = Path(stream.name)
+        try:
+            shutil.copyfile(binary, staged)
+            if digest(staged) != checksum:
+                raise ValueError('Binary changed while copying into the artifact cache')
+            try:
+                os.replace(staged, destination)
+            except PermissionError:
+                if not destination.is_file() or digest(destination) != checksum:
+                    raise
+        finally:
+            staged.unlink(missing_ok=True)
     if digest(destination) != checksum or digest(binary) != checksum:
         raise ValueError('Binary changed while recording provenance')
     record = dict(identity=expected, binary_sha256=checksum, scope='build_identity_only')
-    with tempfile.NamedTemporaryFile(mode='w', dir=root, delete=False) as temporary:
-        json.dump(record, temporary, indent=2)
-        temporary.write('\n')
-    os.replace(temporary.name, root / 'artifact.json')
+    temporary = tempfile.NamedTemporaryFile(mode='w', dir=root, delete=False)
+    try:
+        with temporary:
+            json.dump(record, temporary, indent=2)
+            temporary.write('\n')
+        os.replace(temporary.name, root / 'artifact.json')
+    finally:
+        Path(temporary.name).unlink(missing_ok=True)
     return destination

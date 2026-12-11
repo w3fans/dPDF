@@ -6,9 +6,14 @@ $files = @((Join-Path $Source 'build.ps1'), (Join-Path $Source 'packaging/window
            (Join-Path $Source 'scripts/windows-drop-source.ps1'), (Join-Path $Source 'packaging/windows/build-msi.ps1'),
            (Join-Path $Source 'packaging/windows/test-msi.ps1'), (Join-Path $Source 'packaging/windows/package-preview.ps1'))
 foreach ($file in $files) {
+    $path = [IO.Path]::GetFullPath($file)
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required PowerShell source is missing: $path" }
     $tokens = $null
     $errors = $null
-    $null = [Management.Automation.Language.Parser]::ParseFile([IO.Path]::GetFullPath($file), [ref]$tokens, [ref]$errors)
-    if ($errors.Count -gt 0) { throw ($errors | Out-String) }
-    Write-Output "PASS: PowerShell syntax $file"
+    $null = [Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
+    if ($errors.Count -gt 0) {
+        $details = $errors | ForEach-Object { "line $($_.Extent.StartLineNumber) [$($_.ErrorId)] $($_.Message)" }
+        throw ("PowerShell syntax failed in $path" + [Environment]::NewLine + ($details -join [Environment]::NewLine))
+    }
+    Write-Output "PASS: PowerShell syntax $path"
 }

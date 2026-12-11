@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Run Windows validation from a short executable path and verify the staged binary before launching it.
+
+- Preserve Windows validation failure and cleanup details and make artifact-cache writes recoverable.
+
 - Update the stable reader acceptance records with verified v0.1.71 delivery and desktop results.
 
 ## 0.1.71 - 2026-12-11 - Development preview
@@ -20,8 +24,6 @@
 - Make source RPM checksums repeatable for the same commit, source inputs and RPM toolchain.
 - Pass the selected Windows installer report ref as data when generating the report.
 - Correct reader benchmark flags at the 10% threshold and when a zero baseline increases.
-
-- Run Windows validation from a short executable path and verify the staged binary before launching it.
 
 ## 0.1.70 - 2026-12-04 - Development preview
 

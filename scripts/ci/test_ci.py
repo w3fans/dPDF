@@ -50,6 +50,35 @@ def check_ci_step_keys(content):
 
 
 class Contracts(unittest.TestCase):
+    def test_windows_preflight_timeout_retains_check_and_exit_code(self):
+        report = dict(checks=[])
+        with patch.object(validate_windows, 'write_report') as publish, \
+                patch.object(validate_windows, 'run', return_value=124):
+            with self.assertRaisesRegex(RuntimeError, 'ci-contract timed out after 180 seconds'):
+                validate_windows.run_preflight('ci-contract', [], Path('source'), {},
+                                               Path('output'), report, 180)
+        publish.assert_called_once()
+        self.assertNotIn('active_check', report)
+        self.assertEqual([(check['name'], check['status'], check['exit_code']) for check in report['checks']],
+                         [('ci-contract', 'FAIL', 124)])
+
+    def test_windows_fixture_cleanup_retries_and_retains_validation_error(self):
+        from unittest.mock import Mock
+
+        workspace = Mock()
+        report = dict(status='FAIL', error='preflight failed')
+        workspace.cleanup.side_effect = [PermissionError('file in use'), None]
+        with patch.object(validate_windows.time, 'sleep'):
+            validate_windows.clean_fixtures(workspace, report)
+        self.assertEqual(workspace.cleanup.call_count, 2)
+        self.assertEqual(report, dict(status='FAIL', error='preflight failed', fixture_cleanup=dict(status='PASS')))
+
+        report = dict(status='PASS')
+        workspace.cleanup.side_effect = PermissionError('file in use')
+        with patch.object(validate_windows.time, 'sleep'), redirect_stdout(io.StringIO()):
+            validate_windows.clean_fixtures(workspace, report)
+        self.assertEqual(report, dict(status='FAIL', fixture_cleanup=dict(status='FAIL', error='file in use')))
+
     def test_reader_comparison_rejects_output_aliases_to_runtime_files(self):
         comparison = Path(__file__).resolve().parents[1] / 'compare-reader.py'
         with tempfile.TemporaryDirectory() as directory:
