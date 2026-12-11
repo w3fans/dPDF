@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Correct reader benchmark flags at the 10% threshold and when a zero baseline increases.
+
 - Recover placed marks alongside large valid reviews after an interrupted session.
 
 - Preserve a review when a new revision or edited remark would exceed its metadata limit.
