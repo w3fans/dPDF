@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pass the selected Windows installer report ref as data when generating the report.
+
 - Recover placed marks alongside large valid reviews after an interrupted session.
 
 - Preserve a review when a new revision or edited remark would exceed its metadata limit.
