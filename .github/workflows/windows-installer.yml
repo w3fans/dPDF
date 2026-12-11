@@ -207,6 +207,7 @@ jobs:
           merge-multiple: true
       - name: Publish installer report branch
         env:
+          REQUESTED_RELEASE_REF: ${{ inputs.release_ref || github.ref_name }}
           RESULT: ${{ needs.build.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           BRANCH: validation/ci-windows-installer-${{ github.run_id }}-${{ github.run_attempt }}
@@ -218,7 +219,7 @@ jobs:
           {
             echo "# Windows installer build: ${RESULT^^}"
             echo
-            echo "Source: \`${{ inputs.release_ref || github.ref_name }}\` / \`$commit\`"
+            printf 'Source: `%s` / `%s`\n' "$REQUESTED_RELEASE_REF" "$commit"
             echo
             echo "Run: $RUN_URL"
             echo
