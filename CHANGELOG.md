@@ -12,6 +12,7 @@
 - Link stable milestone gates to their current operator checklists.
 - Verify copied print qualification fixtures against their checksums before testing.
 - Restore the isolated CUPS print checks with the reader’s owned print process group and a private writable temporary directory.
+- Update the bundled PDFium to 8206 for the December PDF parser and JPEG decoding security fixes.
 
 ## 0.1.70 - 2026-12-04 - Development preview
 

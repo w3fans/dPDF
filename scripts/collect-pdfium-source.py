@@ -30,13 +30,13 @@ def snapshot_url(component):
 
 def validate_manifest(manifest):
     components = manifest.get('components')
-    if (manifest.get('chromium_branch') != 8125 or manifest.get('binary_downloads') is not False
+    if (manifest.get('chromium_branch') != 8206 or manifest.get('binary_downloads') is not False
             or manifest.get('checkout_configuration') != 'minimal'
             or not isinstance(components, list) or not components
             or components[0] != {
                 'path': '.', 'url': 'https://pdfium.googlesource.com/pdfium',
-                'revision': '43d55e429cf72c21e9a1e60475b50feefa16fda9'}):
-        raise ValueError('Require the reviewed source-only PDFium 8125 manifest and root revision')
+                'revision': '9469fd74d12d2ed03cbbf600962d95cb032bf7b9'}):
+        raise ValueError('Require the reviewed source-only PDFium 8206 manifest and root revision')
     # Reject malformed immutable component identities before any download.
     for component in components:
         snapshot_url(component)

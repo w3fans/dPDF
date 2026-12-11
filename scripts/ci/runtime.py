@@ -10,8 +10,8 @@ import urllib.request
 import zipfile
 
 RUNTIMES = {
-    'pdfium': ('https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8125/pdfium-win-x64.tgz',
-               '9a964261760cff52570aabf038ab346d3a5034dd8b30d0d5fe8861235d356b8b', 'pdfium.dll'),
+    'pdfium': ('https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8206/pdfium-win-x64.tgz',
+               '6b24b1d1247e2471ef90042546ec8500bffc3d6948b03c367bc148e87dd45489', 'pdfium.dll'),
     'qpdf': ('https://github.com/qpdf/qpdf/releases/download/v12.4.2/qpdf-12.4.2-msvc64.zip',
              'db87077e683630c1217e0e8f9a20a9749d952ab676e881c3689187763a5de25d', 'qpdf.exe'),
 }
