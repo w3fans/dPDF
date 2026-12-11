@@ -2,15 +2,23 @@
 
 ## Unreleased
 
-- Refuse benchmark report destinations that identify an input fixture, executable, engine or measurement receipt.
+- Define engineering controls and portable PDF verification fixtures.
 
-- Keep measurements exactly at the reviewed performance tolerance eligible.
+- Recover placed marks alongside large valid reviews after an interrupted session.
 
-- Verify replaced-page geometry, text, bookmarks and source integrity with the portable PDF fixtures.
+- Preserve a review when a new revision or edited remark would exceed its metadata limit.
 
-- Require the executed check records and logs when qualifying a hosted validation report.
+- Skip existing labels when automatically naming a new review revision.
 
-- Provide public dPDF engineering contracts, regression verification and original portable PDF fixtures.
+## 0.1.70 - 2026-12-04 - Development preview
+
+- Protect mark cleanup settings when exporting cleaned images from the command line.
+
+- Use valid proportional default dimensions when a tall stamp or signature is opened in the mark studio.
+
+- Reject invalid dimensions before adjusting a stamp or signature with its aspect ratio locked.
+
+## 0.1.69 - 2026-12-04 - Development preview
 
 - Keep selected remark text separate from new remark placement.
 - Reject benchmark report paths that identify a measured executable or PDFium library.

@@ -19,6 +19,10 @@ MAX_DOCUMENT = 2 * 1024 * 1024
 MAX_SUITE_LOG = 16 * 1024 * 1024
 CHECK_NAME = re.compile(r'^[a-z0-9][a-z0-9-]{0,79}$')
 WINDOWS_PREFLIGHT = {'ci-contract', 'powershell-syntax'}
+INLINE_TEST_START = re.compile(
+    r'^[ \t]*#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+|^[ \t]*#\[test\]',
+    re.MULTILINE,
+)
 
 
 def load_json(path):
@@ -72,6 +76,9 @@ def approved_review(review, head, author, owners):
         login = item.get('user', {}).get('login') if item.get('user') else None
         if login and item.get('state') in {'APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'}:
             states[login.casefold()] = item
+    if any(login in owners and login != author.casefold() and item['state'] == 'CHANGES_REQUESTED'
+           for login, item in states.items()):
+        return False
     return any(
         login in owners and login != author.casefold()
         and item['state'] == 'APPROVED' and item.get('commit_id') == head
@@ -98,6 +105,20 @@ def source_violations(repo, base, head, policy, reviewed=False):
             )
             if not new_test and not reviewed:
                 problems.append(f'{path}: protected change requires separate independent review')
+        previous = parents.get(path)
+        # Existing in-file Rust suites are protected even when their production
+        # module is editable. Standalone additive suites remain available.
+        if (not reviewed and path.endswith('.rs') and previous
+                and previous[0] in {'100644', '100755'} and previous[1] == 'blob'):
+            before = source_blob(repo, previous[2])
+            tests = INLINE_TEST_START.search(before)
+            if tests:
+                candidate = files.get(path)
+                after = (source_blob(repo, candidate[2]) if candidate
+                         and candidate[0] in {'100644', '100755'} and candidate[1] == 'blob' else '')
+                current_tests = INLINE_TEST_START.search(after)
+                if not current_tests or before[tests.start():] != after[current_tests.start():]:
+                    problems.append(f'{path}: existing inline Rust test region requires separate independent review')
         if path not in files:
             continue
         mode, kind, object_id = files[path]

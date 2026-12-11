@@ -28,7 +28,8 @@ class EngineeringTests(unittest.TestCase):
         self.git('init', '-q', '-b', 'main')
         self.git('config', 'user.email', 'ci@example.invalid')
         self.git('config', 'user.name', 'CI')
-        self.write('src/reader.rs', 'fn reader() {}\n')
+        self.rust_tests = '#[cfg(test)]\nmod tests {\n    #[test]\n    fn opens() { assert!(true); }\n}\n'
+        self.write('src/reader.rs', 'fn reader() {}\n' + self.rust_tests)
         self.write('scripts/check-reader.py', 'raise SystemExit(1)\n')
         self.write('engineering/policy.json', '{"reviewers":[]}')
         self.base = self.commit()
@@ -50,15 +51,22 @@ class EngineeringTests(unittest.TestCase):
         return engineering.source_violations(self.root, self.base, self.commit(), POLICY, reviewed)
 
     def test_ordinary_change_and_new_test(self):
-        self.write('src/reader.rs', 'fn reader() { let page = 7; }\n')
+        self.write('src/reader.rs', 'fn reader() { let page = 7; }\n' + self.rust_tests)
         self.write('scripts/test-reader-new-case.py', 'print("new independent case")\n')
         self.assertEqual(self.verify(), [])
 
     def test_unauthorized_platform_dependency_and_process_fail(self):
-        self.write('src/reader.rs', 'use windows_sys::Win32;\nfn reader(){Command::new("sh");}\n')
+        self.write('src/reader.rs', 'use windows_sys::Win32;\nuse pdfium_render::prelude::*;\nfn reader(){Command::new("sh");}\n')
         problems = self.verify()
-        for boundary in ('native bindings', 'child process', 'shell adapter'):
+        for boundary in ('native bindings', 'child process', 'shell adapter', 'PDFium ownership'):
             self.assertTrue(any(boundary in problem for problem in problems), problems)
+
+    def test_removing_or_weakening_an_inline_test_requires_review(self):
+        for changed in ('', self.rust_tests.replace('assert!(true);', '')):
+            self.write('src/reader.rs', 'fn reader() {}\n' + changed)
+            self.assertTrue(any('inline Rust test region' in p for p in self.verify()))
+        self.assertEqual(engineering.source_violations(
+            self.root, self.base, self.git("rev-parse", "HEAD"), POLICY, reviewed=True), [])
 
     def test_candidate_policy_change_cannot_approve_itself(self):
         self.write('engineering/policy.json', '{"independent_policy_reviewers":["submitter"]}')
@@ -81,6 +89,8 @@ class EngineeringTests(unittest.TestCase):
         self.assertFalse(engineering.approved_review([review], 'b' * 40, 'author', {'owner'}))
         rejected = dict(review, state='CHANGES_REQUESTED')
         self.assertFalse(engineering.approved_review([review, rejected], SOURCE, 'author', {'owner'}))
+        other = dict(rejected, user={'login': 'second-owner'})
+        self.assertFalse(engineering.approved_review([review, other], SOURCE, 'author', {'owner', 'second-owner'}))
 
     def test_required_execution_and_log_evidence(self):
         lane = 'linux'

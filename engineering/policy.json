@@ -93,6 +93,20 @@
       ],
       "pattern": "\\b(?:slint|winit|pdfium_render|windows_sys|libloading|crate::platform)\\b",
       "maximum_by_path": {}
+    },
+    {
+      "name": "PDFium ownership",
+      "scope": "src/",
+      "pattern": "\\b(?:pdfium_render|Pdfium\\s*::\\s*bind_to_(?:library|system_library))\\b",
+      "maximum_by_path": {
+        "src/block_probe.rs": 1,
+        "src/image_pages.rs": 1,
+        "src/native_print.rs": 1,
+        "src/overlay.rs": 1,
+        "src/pdf.rs": 4,
+        "src/review.rs": 1,
+        "src/windows_print.rs": 1
+      }
     }
   ],
   "independent_policy_reviewers": [

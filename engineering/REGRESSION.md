@@ -24,3 +24,19 @@ minimum-Rust receipts for the repository owner's independent review. The
 owner reviews the exact policy revision and check provenance before deploying
 it. A source-policy result alone cannot complete device or release
 qualification.
+
+After an independent protected review, dispatch **Trusted engineering policy**
+on `main` with the pull request number and reviewed head SHA. The workflow
+checks the current target branch and head before publishing a status. GitHub's
+required up-to-date review and protected-path ownership settings remain
+necessary to prevent a stale review from authorizing a merge.
+
+The source check also covers the existing inline Rust test region beginning at
+an in-file test module or test attribute. A change to that region requires
+review. Separately named new Python checks under `scripts/` remain additive.
+This source heuristic supplements the executed suites and GitHub rules.
+
+A hosted lane report is evidence from the configured build job. The trusted
+source status evaluates its workflow and harness paths separately. Review both
+results alongside their recorded source and artifact identities. Treat
+candidate-controlled report content as data.
