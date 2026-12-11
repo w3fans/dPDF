@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.71 - 2026-12-11 - Development preview
+
 - Keep generated stable-release validation reports outside the qualified source tree.
 - Recover placed marks alongside large valid reviews after an interrupted session.
 - Preserve a review when a new revision or edited remark would exceed its metadata limit.
