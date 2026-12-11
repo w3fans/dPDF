@@ -10,6 +10,8 @@
 - Keep tab closing responsive when local recovery is busy.
 - Report when the recovery worker cannot accept a restore or delete request.
 - Link stable milestone gates to their current operator checklists.
+- Verify copied print qualification fixtures against their checksums before testing.
+- Restore the isolated CUPS print checks with the reader’s owned print process group and a private writable temporary directory.
 
 ## 0.1.70 - 2026-12-04 - Development preview
 
