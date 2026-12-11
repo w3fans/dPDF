@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Run Windows validation from a short executable path and verify the staged binary before launching it.
+
+- Preserve Windows validation failure and cleanup details and make artifact-cache writes recoverable.
+
 - Update the stable reader acceptance records with verified v0.1.71 delivery and desktop results.
 
 ## 0.1.71 - 2026-12-11 - Development preview

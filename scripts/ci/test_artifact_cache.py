@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import artifact_cache as cache
 import build_windows
@@ -70,6 +71,20 @@ class Artifacts(unittest.TestCase):
         self.assertEqual(snapshot.read_bytes(), b'controlled artifact fixture')
         receipt = json.loads((cache.folder(self.root, self.identity) / 'artifact.json').read_text())
         self.assertEqual(receipt['scope'], 'build_identity_only')
+
+    def test_interrupted_copy_leaves_no_artifact_and_allows_retry(self):
+        def partial_copy(source, destination):
+            destination.write_bytes(b'partial')
+            raise OSError('fixture copy interrupted')
+
+        with patch.object(cache.shutil, 'copyfile', side_effect=partial_copy):
+            with self.assertRaisesRegex(OSError, 'fixture copy interrupted'):
+                cache.store(self.root, self.identity, self.original)
+        artifact_dir = cache.folder(self.root, self.identity)
+        self.assertEqual([path for path in artifact_dir.rglob('*') if path.is_file()], [])
+        self.assertIsNone(cache.load(self.root, self.identity))
+        snapshot = cache.store(self.root, self.identity, self.original)
+        self.assertEqual(cache.load(self.root, self.identity), snapshot)
 
     def test_commit_compiler_cargo_and_flags_do_not_cross_reuse(self):
         cache.store(self.root, self.identity, self.original)
