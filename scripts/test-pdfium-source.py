@@ -126,5 +126,28 @@ class ManifestContracts(unittest.TestCase):
                 srpm.verify_pdfium_sources(altered, path)
 
 
+class SourceRpmTimestampContract(unittest.TestCase):
+    def test_normalizes_source_payload_times_and_passes_commit_epoch_to_rpmbuild(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            sources = root / 'SOURCES'
+            sources.mkdir()
+            spec = root / 'dpdf.spec'
+            source = sources / 'source.tar.gz'
+            for path in (spec, source):
+                path.write_bytes(b'dPDF fixture')
+            with patch.object(srpm.subprocess, 'run') as run:
+                srpm.build_source_rpm(root, spec, '1796979048')
+            for path in (spec, source):
+                self.assertEqual(path.stat().st_mtime, 1796979048)
+            command, = run.call_args.args
+            self.assertIn('source_date_epoch_from_changelog 0', command)
+            self.assertIn('use_source_date_epoch_as_buildtime 1', command)
+            self.assertIn('_topdir .', command)
+            self.assertEqual(command[-1], spec.name)
+            self.assertEqual(run.call_args.kwargs['cwd'], root)
+            self.assertEqual(run.call_args.kwargs['env']['SOURCE_DATE_EPOCH'], '1796979048')
+
+
 if __name__ == '__main__':
     unittest.main()
