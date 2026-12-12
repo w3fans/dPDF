@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check published Windows portable binaries without recompiling or running installer and desktop tests.
+
 ## 0.1.72 - 2026-12-11 - Development preview
 
 - Keep recovery available when more than 256 local drafts exist and preserve the older drafts.

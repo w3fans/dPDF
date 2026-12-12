@@ -143,6 +143,26 @@ A PASS establishes only the listed automated checks on the reported machine.
 Publishing a report does not turn a failed validation job green. Hosted validation
 remains independent when Windows test machine is offline or awaiting one-time registration.
 
+## Published portable validation
+
+For already published packages, run the noninteractive portable suite against a clean checkout
+of the exact release commit. Pass the ZIP and build-provenance checksums from the release
+authority. The suite verifies the executable against that provenance and records the bundled
+runtime hashes, admission measurements, and peak committed memory for each check.
+
+```powershell
+python scripts/ci/validate_windows_artifact.py --source . --commit <release-commit> `
+    --zip <portable.zip> --zip-sha256 <zip-sha256> `
+    --provenance <build-provenance.json> --provenance-sha256 <provenance-sha256> `
+    --output <new-evidence-directory-outside-source>
+```
+
+The portable suite requires 1.5 GiB of available RAM and commit headroom before each check.
+It uses a one-CPU-equivalent Job Object with a 1 GiB aggregate child commit limit, with 512 MiB
+of admission headroom. The existing compilation lane retains its 3 GiB RAM gate and 2 GiB
+Job Object limit. Portable receipts cover application checks on the supplied binary. Native
+builds, user registration, MSI installation, and interactive Scenario A have separate evidence.
+
 ## Dedicated desktop and physical printing
 
 A Windows service runs in Session 0 and cannot qualify the user's desktop. To
