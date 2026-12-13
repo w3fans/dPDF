@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check ordinary mark overlays, physical geometry, alpha and page preservation."""
 import argparse
+import base64
 import copy
 import hashlib
 import importlib.util
@@ -30,7 +31,8 @@ def main():
     def run(command, valid=True):
         result = subprocess.run(command, env=env, capture_output=True, timeout=60)
         if valid and result.returncode:
-            raise AssertionError(result.stderr.decode(errors='replace'))
+            raise AssertionError(f"{Path(command[0]).name} {command[1]} exited {result.returncode}: "
+                                 + result.stderr.decode(errors='replace'))
         return result
 
     def pages(path):
@@ -87,15 +89,24 @@ def main():
                     width_mm, height_mm = width_pt * unit * 25.4 / 72, height_pt * unit * 25.4 / 72
                     for turn in range(4):
                         for opacity in (1.0, 0.5):
+                            print(f'Overlay case unit={unit} crop={cropped} rotation={rotation} '
+                                  f'turn={turn} opacity={opacity}', flush=True)
                             placed = copy.deepcopy(mark)
                             placed['page'] = 1
                             placed['geometry']['quarter_turns'] = turn
                             placed['opacity'] = opacity
                             export([placed], source)
-                            details = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(output)]).stdout)
+                            # These single-page fixtures are small. Decode all content streams
+                            # in the existing JSON call instead of launching qpdf for each one.
+                            details = json.loads(run([qpdf, '--json', '--json-stream-data=inline',
+                                                      '--decode-level=generalized', str(output)]).stdout)
                             dictionary = details['qpdf'][1]['obj:'+details['pages'][0]['object']]['value']
                             assert dictionary.get('/UserUnit', 1) == unit
-                            content = b' '.join(run([qpdf, '--show-object='+','.join(ref.split()[:2]), '--filtered-stream-data', str(output)]).stdout for ref in details['pages'][0]['contents'])
+                            streams_in_order = [details['qpdf'][1]['obj:' + ref]['stream']
+                                                for ref in details['pages'][0]['contents']]
+                            assert all('/Filter' not in stream['dict'] for stream in streams_in_order)
+                            content = b' '.join(base64.b64decode(stream['data'], validate=True)
+                                                for stream in streams_in_order)
                             matrices = re.findall(rb'([-+\d.eE]+)\s+([-+\d.eE]+)\s+([-+\d.eE]+)\s+([-+\d.eE]+)\s+([-+\d.eE]+)\s+([-+\d.eE]+)\s+cm', content)
                             a, b, c, d, _, _ = map(float, matrices[-1])
                             assert abs(math.hypot(a,b)*unit*25.4/72-40) < .02

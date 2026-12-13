@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reduce repeated qpdf and Cargo launches in overlay and Windows contention checks. Retain the last overlay case in diagnostics.
+
 - Serve waiting mark metadata writers in order so repeated size updates cannot starve usage tracking.
 
 ## 0.1.72 - 2026-12-11 - Development preview

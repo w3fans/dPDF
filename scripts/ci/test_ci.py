@@ -193,6 +193,29 @@ class Contracts(unittest.TestCase):
         self.assertEqual(len(receipt['changes']), 32)
         self.assertEqual(receipt['omitted_changes'], 68)
 
+    def test_metadata_diagnostic_resolves_one_test_binary_for_all_cases(self):
+        module = trace_mark_metadata
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory).resolve() / 'release/deps/dpdf-123.exe'
+            binary.parent.mkdir(parents=True)
+            binary.touch()
+            event = dict(reason='compiler-artifact', executable=str(binary),
+                         target=dict(name='dpdf', kind=['bin']), profile=dict(test=True))
+            listing = f'{module.CASE}: test\n'
+            with patch.object(module.subprocess, 'check_output',
+                              side_effect=[json.dumps(event), listing]) as query:
+                command = module.diagnostic_command('cargo', directory)
+                self.assertEqual(query.call_count, 2)
+                self.assertIn('--no-run', query.call_args_list[0].args[0])
+            self.assertEqual(command, [str(binary), module.CASE, '--exact', '--nocapture'])
+            with patch.object(module.subprocess, 'run', return_value=subprocess.CompletedProcess(command, 0)) as run, redirect_stdout(io.StringIO()):
+                self.assertEqual(module.repeat_cases(command, 32, runner=run), 0)
+                self.assertEqual(run.call_count, 32)
+            for artifact, tests in [(event, ''), (dict(event, executable=str(binary.parent.parent / 'other.exe')), listing),
+                                    (dict(event, profile=dict(test=False)), listing)]:
+                with patch.object(module.subprocess, 'check_output', side_effect=[json.dumps(artifact), tests]), self.assertRaises(ValueError):
+                    module.diagnostic_command('cargo', directory)
+
     def test_metadata_diagnostic_stops_at_first_failure_without_retry(self):
         calls = []
         def runner(command, **kwargs):
