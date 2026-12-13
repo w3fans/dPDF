@@ -226,8 +226,14 @@ and its Windows Installer product version is `0.3.1`.
 
 ### Windows installer and portable zip
 
-`.github/workflows/windows-installer.yml` runs for every `v*` tag on a hosted
-Windows runner. It builds `dpdf.exe`, downloads the pinned PDFium 8206 and
+`.github/workflows/windows-validation.yml` calls `windows-installer.yml` after
+hosted tag validation succeeds. The clean packaging runner receives the tested
+`dpdf.exe` and report from that run. It verifies source, checks, toolchain and
+SHA-256 before packaging. A missing or mismatched artifact stops automatic
+packaging. Retry the failed job while the artifact is retained (30 days).
+The branch rehearsal and manual dispatch paths remain separate.
+
+The installer workflow downloads the pinned PDFium 8206 and
 qpdf 12.4.2 Windows archives (SHA-256 checked by `scripts/ci/runtime.py`), stages
 them with `packaging/windows/stage.ps1 -QpdfBin`, and builds with WiX 5.0.2
 (`packaging/windows/build-msi.ps1`, source `packaging/windows/dpdf.wxs`):
@@ -245,7 +251,7 @@ Before upload, `packaging/windows/test-msi.ps1` installs the MSI silently on the
 clean runner. It runs the installed executable (version, PDFium probe, bundled
 qpdf page extraction), checks registration and the shortcut, uninstalls, and
 checks cleanup. A separate Ubuntu job with write permission attaches the files to
-the tag's development-preview release. The outcome is also written to a
+the tag's release. The outcome is also written to a
 report-only branch `validation/ci-windows-installer-RUN-ATTEMPT`. Pushing the
 branch `ci/windows-installer` runs the same build and test without attaching
 anything.

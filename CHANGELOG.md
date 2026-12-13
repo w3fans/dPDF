@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Package the Windows executable that passed hosted tag validation without compiling it again.
+
 - Reduce repeated qpdf and Cargo launches in overlay and Windows contention checks. Retain the last overlay case in diagnostics.
 
 - Serve waiting mark metadata writers in order so repeated size updates cannot starve usage tracking.
