@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Serve waiting mark metadata writers in order so repeated size updates cannot starve usage tracking.
+
 ## 0.1.72 - 2026-12-11 - Development preview
 
 - Keep recovery available when more than 256 local drafts exist and preserve the older drafts.
