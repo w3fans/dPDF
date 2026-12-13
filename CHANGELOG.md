@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Replay selected portable Windows checks with a separate diagnostic report.
+
 - Package the Windows executable that passed hosted tag validation without compiling it again.
 
 - Reduce repeated qpdf and Cargo launches in overlay and Windows contention checks. Retain the last overlay case in diagnostics.

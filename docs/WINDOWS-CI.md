@@ -157,6 +157,11 @@ python scripts/ci/validate_windows_artifact.py --source . --commit <release-comm
     --output <new-evidence-directory-outside-source>
 ```
 
+For a focused replay, append `--only overlays` or repeat `--only` for several
+checks. The report uses the separate `portable-diagnostic` lane and records
+omitted checks. Run without filters for the complete portable suite. The Rust
+metadata contention test belongs to the native build lane.
+
 The portable suite requires 1.5 GiB of available RAM and commit headroom before each check.
 It uses a one-CPU-equivalent Job Object with a 1 GiB aggregate child commit limit, with 512 MiB
 of admission headroom. The existing compilation lane retains its 3 GiB RAM gate and 2 GiB
