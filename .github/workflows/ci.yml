@@ -53,6 +53,7 @@ jobs:
           python3 scripts/test-public-export.py
           python3 scripts/ci/test_ci.py
           python3 scripts/ci/test_artifact_cache.py
+          python3 scripts/ci/test_windows_artifact.py
           python3 scripts/ci/test_local_copr.py
           python3 scripts/ci/test_release_page.py
           python3 scripts/ci/test_delivery_checkpoint.py
