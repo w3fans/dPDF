@@ -71,7 +71,8 @@ PDFium DLL; Linux also supports the system library loader.
 **Windows users:** each development-preview release on GitHub has
 `dPDF-X.Y.Z-windows-x64.msi` (per-user install, no administrator rights, adds dPDF
 to Start Menu and Open With without changing your default PDF app) and a portable
-zip. The builds are unsigned previews, so SmartScreen may ask for confirmation.
+zip. The Windows builds are not code-signed, so SmartScreen may show "Windows protected
+your PC" the first time; choose **More info → Run anyway**.
 
 On Windows/Windows test machine, use native Rust MSVC and `./build.ps1` or
 `./build.ps1 -Release`, then provide the matching Windows PDFium DLL.

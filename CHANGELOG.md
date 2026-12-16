@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Record v0.2.0 readiness: real-document performance, replays of the December reader fixes, the Windows print decision, code-signing status and the owner checklist.
+
+- Test each Windows installer build as an upgrade from the previous published MSI, keeping user data and the PDF default.
+
+- Add a read-only spool measurement for a generated print job on an operator-selected Windows queue.
+
 - Record that manual Windows acceptance plus hosted Windows validation meets the stable Windows gate.
 
 - Preserve additional mark-library metadata when updating size or last-used time.
