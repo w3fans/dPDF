@@ -105,8 +105,30 @@ that path would need driver and settings equivalence before selection. Retain
 the existing GDI path pending measured native results and review.
 
 Local checks exercise report validation and existing dialog contracts.
-Physical spool measurements, sheet timings and the optimization decision
-remain open.
+
+**Decision for v0.2.0 (17 December 2026): keep the qualified GDI path on Windows.
+Compact Windows submission is deferred and R-PRN-6 stays open for Windows.**
+
+- Scenario A prints single pages and short ranges. In the hosted baseline,
+  page 7 finished in 0.58 s from `StartDoc` to `EndDoc` return. The full
+  50-page job took 15.7 s (about 0.3 s per page) and produced 10.9 MB of
+  virtual output. Short jobs are fast, and long jobs are slower and larger but
+  correct.
+- The only compact alternatives are PDF passthrough, which needs positive
+  device capability, and the Print Document Package (XPS) API. Neither can be
+  selected without per-driver settings-equivalence evidence. Adding one before
+  the stable reader would replace a path that already passes native dialog,
+  range, scale, cancellation and Print-to-PDF source-protection checks with an
+  unqualified one.
+- The physical checklist row ("Pages 1-3,7 print 4 sheets in order") and the
+  ruler checks qualify the GDI path on real hardware. The read-only
+  `windows_spool.py` observer above can capture spool bytes during those
+  trials. It is optional, and the gate does not depend on it.
+- Revisit after v0.2.0. A capability-gated compact path for Windows queues that
+  report PDF or XPS support needs repeated same-environment trials against this
+  baseline, page-count, order and scale equivalence, and one submission per
+  action. Until then, the Windows release notes state that long jobs are sent
+  as page images.
 
 ## Remember the printer used by the native dialog
 
