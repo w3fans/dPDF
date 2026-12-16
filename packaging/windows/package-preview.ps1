@@ -3,7 +3,9 @@ param(
     [Parameter(Mandatory=$true)][string]$BinaryPath,
     [Parameter(Mandatory=$true)][string]$Version,
     [Parameter(Mandatory=$true)][string]$WorkDirectory,
-    [switch]$RequireAcceptance
+    [switch]$RequireAcceptance,
+    [string]$PreviousMsi,
+    [string]$PreviousVersion
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot)
@@ -43,6 +45,14 @@ try {
     & $python -c "import importlib.util,sys; s=importlib.util.spec_from_file_location('m','scripts/make-sample.py'); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); open(sys.argv[1],'wb').write(m.make_pdf(50))" $fixture
     if ($LASTEXITCODE -ne 0) { throw 'Controlled fixture generation failed' }
     & (Join-Path $PSScriptRoot 'test-msi.ps1') -Msi $msi -Version $Version -Fixture $fixture -WorkDirectory $test -SeedBinary (Join-Path $stage 'dpdf.exe') -SeedImage (Join-Path $root 'scripts\fixtures\page-photo.jpg')
+    if ([bool]$PreviousMsi -ne [bool]$PreviousVersion) { throw 'Supply PreviousMsi and PreviousVersion together' }
+    if ($PreviousMsi) {
+        # Upgrade from the previous published package in a separate work folder:
+        # install it, seed user data, install the candidate over it, then remove.
+        $upgrade = Join-Path $WorkDirectory 'dpdf-msi-upgrade'
+        New-Item -ItemType Directory -Force -Path $upgrade | Out-Null
+        & (Join-Path $PSScriptRoot 'test-msi.ps1') -Msi $msi -Version $Version -Fixture $fixture -WorkDirectory $upgrade -PreviousMsi $PreviousMsi -PreviousVersion $PreviousVersion -SeedBinary (Join-Path $stage 'dpdf.exe') -SeedImage (Join-Path $root 'scripts\fixtures\page-photo.jpg')
+    }
     Get-ChildItem $out -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object Name | ForEach-Object {
         "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant())  $($_.Name)"
     } | Set-Content -Encoding ascii (Join-Path $out 'SHA256SUMS.txt')

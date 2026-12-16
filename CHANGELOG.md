@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Test each Windows installer build as an upgrade from the previous published MSI, keeping user data and the PDF default.
+
 - Add a read-only spool measurement for a generated print job on an operator-selected Windows queue.
 
 - Record that manual Windows acceptance plus hosted Windows validation meets the stable Windows gate.

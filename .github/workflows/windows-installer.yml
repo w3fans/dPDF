@@ -134,13 +134,43 @@ jobs:
           path: ${{ runner.temp }}/native-release-artifact
           if-no-files-found: error
           retention-days: 30
+      - name: Fetch the previous published MSI for the upgrade check
+        id: previous
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_VERSION: ${{ steps.version.outputs.version }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if (!(Select-String -LiteralPath packaging/windows/package-preview.ps1 -Pattern 'PreviousMsi' -Quiet)) {
+            Write-Host 'This source predates the upgrade check; skipping it.'
+            exit 0
+          }
+          $current = [version](($env:CURRENT_VERSION -split '-')[0])
+          $releases = gh api "repos/$env:REPOSITORY/releases?per_page=100" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot list published releases' }
+          $previous = $releases | Where-Object { -not $_.draft -and $_.tag_name -match '^v\d+\.\d+\.\d+$' } |
+            Where-Object { [version]$_.tag_name.Substring(1) -lt $current } |
+            Sort-Object { [version]$_.tag_name.Substring(1) } -Descending | Select-Object -First 1
+          if (!$previous) { throw "No published release older than $env:CURRENT_VERSION" }
+          $folder = Join-Path $env:RUNNER_TEMP 'previous-msi'
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          gh release download $previous.tag_name --repo $env:REPOSITORY --pattern '*-windows-x64.msi' --dir $folder
+          if ($LASTEXITCODE -ne 0) { throw "Cannot download the MSI from $($previous.tag_name)" }
+          $msi = @(Get-ChildItem -LiteralPath $folder -Filter '*-windows-x64.msi' -File)
+          if ($msi.Count -ne 1) { throw "Expected one MSI in $($previous.tag_name)" }
+          Write-Host "Upgrade baseline: $($previous.tag_name) $((Get-FileHash -LiteralPath $msi[0].FullName -Algorithm SHA256).Hash)"
+          "msi=$($msi[0].FullName)" >> $env:GITHUB_OUTPUT
+          "version=$($previous.tag_name.Substring(1))" >> $env:GITHUB_OUTPUT
       - name: Package and test the exact binary within native resource limits
         shell: pwsh
         run: |
           $packagingHost = Join-Path $PSHOME 'pwsh.exe'
+          $previous = @()
+          if ('${{ steps.previous.outputs.msi }}') { $previous = @('-PreviousMsi', '${{ steps.previous.outputs.msi }}', '-PreviousVersion', '${{ steps.previous.outputs.version }}') }
           if (!(Test-Path -LiteralPath $packagingHost -PathType Leaf)) { throw 'Current PowerShell host unavailable' }
           Get-Command Get-FileHash -ErrorAction Stop | Out-Null
-          python scripts/ci/limited_windows.py --source . --log "$env:RUNNER_TEMP/dpdf-package.log" --timeout 2700 -- "$packagingHost" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File packaging/windows/package-preview.ps1 -BinaryPath "$env:DPDF_VERIFIED_BINARY" -Version '${{ steps.version.outputs.version }}' -WorkDirectory "$env:RUNNER_TEMP"
+          python scripts/ci/limited_windows.py --source . --log "$env:RUNNER_TEMP/dpdf-package.log" --timeout 2700 -- "$packagingHost" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File packaging/windows/package-preview.ps1 -BinaryPath "$env:DPDF_VERIFIED_BINARY" -Version '${{ steps.version.outputs.version }}' -WorkDirectory "$env:RUNNER_TEMP" @previous
           if ($LASTEXITCODE -ne 0) {
             $code = $LASTEXITCODE
             Get-Content -LiteralPath "$env:RUNNER_TEMP/dpdf-package.log" -Tail 120 -ErrorAction Continue
