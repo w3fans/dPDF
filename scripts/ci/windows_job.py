@@ -86,8 +86,8 @@ def memory_metrics(k, job):
                 limit_flags=usage.BasicLimitInformation.LimitFlags)
 
 
-def run(command, cwd, env, log: Path, timeout=1800):
-    """One logical CPU equivalent, 2 GiB aggregate, below normal priority; fail closed."""
+def run(command, cwd, env, log: Path, timeout=1800, *, memory_limit=2 * 1024 ** 3):
+    """One logical CPU equivalent, bounded aggregate memory, below normal priority."""
     if os.name != 'nt':
         raise RuntimeError('Windows Job Object limits require native Windows')
     import msvcrt
@@ -97,7 +97,7 @@ def run(command, cwd, env, log: Path, timeout=1800):
     try:
         limits = EXTENDED_LIMITS()
         limits.BasicLimitInformation.LimitFlags = 0x2000 | 0x200  # kill-on-close, job memory
-        limits.JobMemoryLimit = 2 * 1024 ** 3
+        limits.JobMemoryLimit = memory_limit
         checked(k.SetInformationJobObject(job, 9, C.byref(limits), C.sizeof(limits)))
         rate = CPU_RATE(1 | 4, max(1, 10000 // (os.cpu_count() or 1)))
         checked(k.SetInformationJobObject(job, 15, C.byref(rate), C.sizeof(rate)))

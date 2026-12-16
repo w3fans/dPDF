@@ -183,7 +183,7 @@ def desktop_context():
     return dict(session_id=session.value, station_visible=visible, input_desktop_accessible=accessible)
 
 
-def admission(seconds=600):
+def admission(seconds=600, *, minimum_available=3 * 1024 ** 3, minimum_commit_headroom=0):
     """Don't compete with an existing native build or low-memory desktop."""
     class MEMORY(ctypes.Structure):
         _fields_ = [('length', wintypes.DWORD), ('load', wintypes.DWORD)] + [
@@ -201,10 +201,15 @@ def admission(seconds=600):
                                                   text=True, errors='replace').splitlines())
         busy = any(row and row[0].lower() in ('cargo.exe', 'rustc.exe', 'link.exe', 'cl.exe')
                    for row in rows)
-        if not busy and memory.available >= 3 * 1024 ** 3:
-            return
+        commit_headroom = memory.page_available
+        if not busy and memory.available >= minimum_available and commit_headroom >= minimum_commit_headroom:
+            return dict(available_bytes=memory.available, commit_headroom_bytes=commit_headroom)
         if time.monotonic() >= deadline:
-            raise RuntimeError('Admission timed out: another build is active or less than 3 GiB RAM is free')
+            raise RuntimeError(f'Admission failed: build active={busy}, '
+                               f'available RAM={memory.available // 1024**2} MiB, '
+                               f'commit headroom={commit_headroom // 1024**2} MiB; '
+                               f'required {minimum_available // 1024**2} MiB RAM and '
+                               f'{minimum_commit_headroom // 1024**2} MiB commit headroom')
         time.sleep(10)
 
 

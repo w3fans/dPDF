@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Replay selected portable Windows checks with a separate diagnostic report.
+
+- Package the Windows executable that passed hosted tag validation without compiling it again.
+
+- Reduce repeated qpdf and Cargo launches in overlay and Windows contention checks. Retain the last overlay case in diagnostics.
+
+- Serve waiting mark metadata writers in order so repeated size updates cannot starve usage tracking.
+
+- Check published Windows portable binaries without recompiling or running installer and desktop tests.
+
 ## 0.1.72 - 2026-12-11 - Development preview
 
 - Keep recovery available when more than 256 local drafts exist and preserve the older drafts.

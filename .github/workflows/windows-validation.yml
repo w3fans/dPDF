@@ -80,3 +80,13 @@ jobs:
       lane: desktop
       cache_native: true
       runner_labels: '["windows-latest"]'
+
+  installer:
+    needs: hosted
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && !github.event.repository.private }}
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/windows-installer.yml
+    with:
+      validated_artifact: ${{ needs.hosted.outputs.installer_input }}

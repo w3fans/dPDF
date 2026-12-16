@@ -1,13 +1,14 @@
 name: Windows installer
 
-# Builds the per-user dPDF MSI and a portable zip for every release tag, tests the
-# MSI by installing, running and uninstalling it in an isolated runner profile, then
-# attaches both to the tag's development-preview release. Unsigned preview
-# builds: Windows SmartScreen may warn until code signing is configured.
-
+# Tag pushes reach this workflow only through the successful hosted job.
+# The separate branch rehearsal and explicit manual recovery remain available.
 on:
+  workflow_call:
+    inputs:
+      validated_artifact:
+        type: string
+        required: true
   push:
-    tags: ['v*']
     # Pre-release test of the packaging itself: artifacts and report only.
     branches: ['ci/windows-installer']
   workflow_dispatch:
@@ -63,15 +64,31 @@ jobs:
           if ($ref.StartsWith('v') -and $ref -ne "v$version") { throw "Ref $ref does not match package version $version" }
           "version=$version" >> $env:GITHUB_OUTPUT
           "commit=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
+      - name: Download the tested executable from this run
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && inputs.validated_artifact != '' }}
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: ${{ inputs.validated_artifact }}
+          path: ${{ runner.temp }}/recovered-native-report
+      - name: Verify the tag report and executable without compiling
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') }}
+        shell: pwsh
+        env:
+          VALIDATED_ARTIFACT: ${{ inputs.validated_artifact }}
+        run: |
+          if (!$env:VALIDATED_ARTIFACT) { throw 'Missing tag validation artifact' }
+          $inputDir = Join-Path $env:RUNNER_TEMP 'recovered-native-report'
+          python ../harness/scripts/ci/build_windows.py --source . --output "$env:RUNNER_TEMP/dpdf-native-build" --reuse-report "$inputDir/report.json" --reuse-target "$inputDir"
+          if ($LASTEXITCODE -ne 0) { throw 'Tag validation artifact rejected' }
       - name: Restore exact validated native target
         id: native-cache
-        if: inputs.native_run_id != ''
+        if: github.event_name == 'workflow_dispatch' && inputs.native_run_id != ''
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: ${{ runner.temp }}/dpdf-msvc-target
           key: dpdf-msvc-v1-${{ hashFiles('source/Cargo.lock') }}-${{ steps.version.outputs.commit }}
       - name: Recover passed exact-source native build without compilation
-        if: inputs.native_run_id != ''
+        if: github.event_name == 'workflow_dispatch' && inputs.native_run_id != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,7 +105,7 @@ jobs:
           python ../harness/scripts/ci/build_windows.py --source . --output "$env:RUNNER_TEMP/dpdf-native-build" --reuse-report "$report/report.json" --reuse-target "$env:RUNNER_TEMP/dpdf-msvc-target"
           if ($LASTEXITCODE -ne 0) { throw 'Exact validated artifact recovery failed; no rebuild' }
       - name: Build optimized executable
-        if: inputs.native_run_id == ''
+        if: ${{ github.ref == 'refs/heads/ci/windows-installer' && github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.native_run_id == '') }}
         shell: pwsh
         run: |
           python ../harness/scripts/ci/build_windows.py --source . --output "$env:RUNNER_TEMP/dpdf-native-build"

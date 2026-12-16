@@ -4,7 +4,9 @@ The enclosing validation plan owns the 240-second deadline and process-tree
 limits. Stop at the first failed test; repetitions never turn a failure green.
 """
 import argparse
+import json
 import os
+from pathlib import Path
 import subprocess
 import time
 
@@ -26,6 +28,40 @@ def repeat_cases(command, count, runner=subprocess.run, clock=time.monotonic, bu
     return 0
 
 
+CASE = 'marks::tests::concurrent_usage_and_size_updates_preserve_assets_and_future_metadata'
+
+
+def diagnostic_command(cargo, target):
+    # The preceding unit suite has built the test executable. Ask Cargo once for
+    # its exact path, including a cache hit, then run each case in a fresh process.
+    events = subprocess.check_output(
+        [cargo, 'test', '--locked', '--release', '--bin', 'dpdf', '--no-run',
+         '--message-format=json-render-diagnostics'], encoding='utf-8')
+    candidates = set()
+    for line in events.splitlines():
+        event = json.loads(line)
+        if (event.get('reason') == 'compiler-artifact' and event.get('executable')
+                and event['target']['name'] == 'dpdf' and 'bin' in event['target']['kind']
+                and event['profile']['test']):
+            candidates.add(Path(event['executable']).resolve())
+    if len(candidates) != 1:
+        raise ValueError('Expected exactly one dPDF test executable')
+    binary = candidates.pop()
+    root = Path(target).resolve()
+    # Cargo places test executables under deps/ or, with a separate build
+    # directory, under build/dpdf/<hash>/out/. Accept only dPDF's own test
+    # executable inside this exact target directory.
+    if (not binary.is_relative_to(root) or not binary.name.startswith('dpdf-')
+            or binary.suffix != '.exe' or not binary.is_file()):
+        raise ValueError('Unexpected native test executable')
+    command = [str(binary), CASE, '--exact']
+    # libtest exits successfully even if a renamed test matches nothing.
+    listing = subprocess.check_output([*command, '--list'], encoding='utf-8')
+    if f'{CASE}: test' not in listing.splitlines():
+        raise ValueError('Missing metadata contention test')
+    return [*command, '--nocapture']
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cargo', required=True)
@@ -33,10 +69,9 @@ def main():
     args = parser.parse_args()
     if os.name != 'nt':
         raise SystemExit('Invoke only through the approved bounded native Windows validation plan')
-    command = [args.cargo, 'test', '--locked', '--release', '--bin', 'dpdf',
-               'marks::tests::concurrent_usage_and_size_updates_preserve_assets_and_future_metadata',
-               '--', '--exact', '--nocapture']
-    return repeat_cases(command, args.cases)
+    started = time.monotonic()
+    command = diagnostic_command(args.cargo, os.environ['CARGO_TARGET_DIR'])
+    return repeat_cases(command, args.cases, budget=210 - (time.monotonic() - started))
 
 
 if __name__ == '__main__':
