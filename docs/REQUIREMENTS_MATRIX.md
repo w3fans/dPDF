@@ -1,8 +1,9 @@
 # Requirements and Implementation Matrix
 
-The published preview recorded on 2 December 2026 is **v0.1.59** at
-`b9afaad0f084be9985cf21c4541498585b183518`. The
-[delivery and validation record](RELEASE-STATUS.md#v0159--published-and-verified-on-2-december-2026)
+The latest published preview is **v0.1.72** (12 December 2026) at
+`3a5ca8a0507a9427dae0d1119f7861d81334df37`. The latest full delivery record is
+**v0.1.71** at `914f45f0c5b3298998a7e391ea214761af8a4347`; its
+[delivery and validation record](RELEASE-STATUS.md#v0171--published-and-verified-on-11-december-2026)
 links the exact hosted checks, verified packages and installed Fedora evidence.
 The source audit on 2026-11-13 used `268b234e4336789922a6b15dd1236963e131d707`.
 [Current-state audit](planning/CURRENT-STATE-2026-11-13.md)
@@ -46,22 +47,24 @@ tracks the remaining v0.2.0 checks.
 
 Evidence columns:
 
-- **Linux:** v0.1.59 passed isolated Fedora 44/45 upgrades and desktop launches.
-  The signed Fedora 45 reader passed native GTK virtual printing in a private
-  Wayland session. Historical checks retain their original release and scope.
+- **Linux:** v0.1.71 passed isolated Fedora 44/45 upgrades and desktop launches.
+  The signed Fedora 45 reader passed native chooser, navigation, Save As,
+  password, clipboard, Wayland scaling and GTK Print to File checks. Historical checks retain their original release and scope.
   [Release and installed-package evidence](RELEASE-STATUS.md)
 - **Linux CI:** public PRs retain independent hosted validation; private builds
   use controlled adapters. This development workstation uses approved public hosted PR CI for Rust
   compilation; no local Rust compilation is permitted. Skipped jobs never count as PASS; see
   [BUILD-INFRASTRUCTURE.md](BUILD-INFRASTRUCTURE.md).
-- **Hosted Win:** the v0.1.59 hosted application and package workflows passed.
+- **Hosted Win:** the v0.1.71 hosted application and installer workflows passed.
   Earlier check marks retain their service or desktop scope. Manual Windows
   input and physical printer acceptance remain with the operator.
   [Release and hosted evidence](RELEASE-STATUS.md)
 - **Windows test machine:** the last full recorded native workstation pass is
   **v0.1.14** ([receipt](validation/windows-v0.1.14.md)); v0.1.16 was deferred.
-  Current manual Windows qualification needs an exact-source receipt from the
-  controlled native harness; hosted evidence cannot substitute for it.
+  Owner decision (16 December 2026): for v0.2.0, the operator's manual Windows
+  Scenario A walkthrough and physical print check on the exact candidate,
+  together with hosted Windows validation, replace automated runs on this
+  machine. Hosted evidence alone still does not count as desktop acceptance.
 - **User:** no row is owner-accepted yet. Real-user acceptance remains pending.
 
 ## Platform and UI
@@ -70,7 +73,7 @@ Evidence columns:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-PLAT-1 native Fedora + Windows | all | Automated tests passed | `build`, `build.ps1`, `Cargo.toml` | gate build, fmt, Clippy (default + Windows print feature) | ✓ | ✓ MSVC | ✓ v0.1.14 | – | Windows test machine retest of current tag |
 | R-PLAT-2 Rust + Slint | all | Implemented | `ui/*.slint`, `src/app.rs` | — | ✓ | ✓ | ✓ | – | — |
-| R-PLAT-3 PDFium pinned | all | 8206 candidate pending qualification | `src/pdf.rs` | `check-engine-paths.py` | ✓ | pending for 8206 | ✓ v0.1.70 (8125) | – | Two December core PDFium fixes require promotion of a patched runtime. [Package qualification](https://github.com/w3fans/dPDF/issues/142) |
+| R-PLAT-3 PDFium pinned | all | Automated tests passed | `src/pdf.rs` | `check-engine-paths.py` | ✓ v0.1.71 (8206) | ✓ v0.1.71 (8206) | ✓ v0.1.70 (8125) | – | December PDFium security fixes shipped with chromium/8206 in v0.1.71 ([#143](https://github.com/w3fans/dPDF/pull/143), [#142](https://github.com/w3fans/dPDF/issues/142) closed). Native Windows acceptance follows the stable candidate walkthrough |
 | R-PLAT-4 qpdf assembly | v0.4.0 | Automated tests passed | `src/assembly.rs` | `check-pages.py`; qpdf 11 job-syntax unit test | ✓ (12.3.2 gate; 11.9 Linux CI) | ✓ (12.4.2) | ✓ v0.1.14 | – | Current Windows packaging stages the pinned qpdf helper and its notices; native current-tag acceptance is pending. qpdf 11 support was broken (job JSON `rotate` list) until the PR-CI fix; mixed rotation angles in one export need qpdf 12 |
 | R-PLAT-5 Rust image cleanup | v0.4.0 | Automated tests passed | `src/imaging.rs`, `src/mark_studio.rs` | `check-marks.py`, studio smoke; see R-SIG-3 | ✓ historical | ✓ historical | ✓ v0.1.14 | – | Real scanner/phone-image and native clipboard acceptance (T10) |
 | R-PLAT-6 native integrations | v0.2.0 | Implemented | `src/platform.rs`, `packaging/` | registration checks | ✓ user-level launcher | ✓ registration (15 checks) | – | – | v0.1.59 installer qualification recorded. Manual default-app UX remains |
