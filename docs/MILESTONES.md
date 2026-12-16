@@ -59,7 +59,10 @@ The operator cases below remain required for the stable candidate.
   Pull requests run the hosted Windows service checks and Linux private-Xvfb
   suites. Windows desktop automation uses a separate validation lane. Complete
   the remaining real desktop interactions and Windows 11 workstation print
-  qualification.
+  qualification. Owner decision (16 December 2026): the operator's manual
+  Windows Scenario A walkthrough and physical print check, together with the
+  hosted Windows validation of the exact candidate, satisfy the Windows gate.
+  Automated native runs on the Windows test machine are not required for v0.2.0.
 - Stage complete runtimes with matching PDFium and license notices; validate packaged
   launch/file association paths and document any security/compatibility constraints.
   Fedora user-level registration now has an isolated Gio launch/argv/MIME test;
