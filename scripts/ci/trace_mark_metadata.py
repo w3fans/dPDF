@@ -48,7 +48,10 @@ def diagnostic_command(cargo, target):
         raise ValueError('Expected exactly one dPDF test executable')
     binary = candidates.pop()
     root = Path(target).resolve()
-    if (binary.parent not in (root / 'release/deps', root / 'x86_64-pc-windows-msvc/release/deps')
+    # Cargo places test executables under deps/ or, with a separate build
+    # directory, under build/dpdf/<hash>/out/. Accept only dPDF's own test
+    # executable inside this exact target directory.
+    if (not binary.is_relative_to(root) or not binary.name.startswith('dpdf-')
             or binary.suffix != '.exe' or not binary.is_file()):
         raise ValueError('Unexpected native test executable')
     command = [str(binary), CASE, '--exact']

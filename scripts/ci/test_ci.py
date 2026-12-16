@@ -211,7 +211,19 @@ class Contracts(unittest.TestCase):
             with patch.object(module.subprocess, 'run', return_value=subprocess.CompletedProcess(command, 0)) as run, redirect_stdout(io.StringIO()):
                 self.assertEqual(module.repeat_cases(command, 32, runner=run), 0)
                 self.assertEqual(run.call_count, 32)
+            # Cargo's separate build-dir layout (seen on hosted Windows) is accepted.
+            build_dir = Path(directory).resolve() / 'release/build/dpdf/48e85e57/out/dpdf-48e85e57.exe'
+            build_dir.parent.mkdir(parents=True)
+            build_dir.touch()
+            with patch.object(module.subprocess, 'check_output',
+                              side_effect=[json.dumps(dict(event, executable=str(build_dir))), listing]):
+                self.assertEqual(module.diagnostic_command('cargo', directory)[0], str(build_dir))
+            outside = tempfile.TemporaryDirectory()
+            self.addCleanup(outside.cleanup)
+            foreign = Path(outside.name).resolve() / 'dpdf-1.exe'
+            foreign.touch()
             for artifact, tests in [(event, ''), (dict(event, executable=str(binary.parent.parent / 'other.exe')), listing),
+                                    (dict(event, executable=str(foreign)), listing),
                                     (dict(event, profile=dict(test=False)), listing)]:
                 with patch.object(module.subprocess, 'check_output', side_effect=[json.dumps(artifact), tests]), self.assertRaises(ValueError):
                     module.diagnostic_command('cargo', directory)
