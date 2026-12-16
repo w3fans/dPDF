@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record that manual Windows acceptance plus hosted Windows validation meets the stable Windows gate.
+
 - Preserve additional mark-library metadata when updating size or last-used time.
 
 - Check that native Windows print output respects review revision filters and clean copies.
