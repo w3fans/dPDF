@@ -55,6 +55,8 @@ The operator cases below remain required for the stable candidate.
   Windows Quick Print helper does not establish native acceptance.
 - Benchmark startup/first frame/navigation/zoom/thumbnail memory on representative
   office PDFs; tune metadata loading, high zoom and very long documents as needed.
+  Fedora results on 56 real documents need no tuning
+  ([T05 record](planning/progress/T05-office-corpus-2026-12-17.md)).
 - The last recorded native Windows test machine pass is v0.1.14.
   Pull requests run the hosted Windows service checks and Linux private-Xvfb
   suites. Windows desktop automation uses a separate validation lane. Complete

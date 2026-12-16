@@ -1,8 +1,9 @@
 # Requirements and Implementation Matrix
 
-The published preview recorded on 2 December 2026 is **v0.1.59** at
-`b9afaad0f084be9985cf21c4541498585b183518`. The
-[delivery and validation record](RELEASE-STATUS.md#v0159--published-and-verified-on-2-december-2026)
+The latest published preview is **v0.1.72** (12 December 2026) at
+`3a5ca8a0507a9427dae0d1119f7861d81334df37`. The latest full delivery record is
+**v0.1.71** at `914f45f0c5b3298998a7e391ea214761af8a4347`; its
+[delivery and validation record](RELEASE-STATUS.md#v0171--published-and-verified-on-11-december-2026)
 links the exact hosted checks, verified packages and installed Fedora evidence.
 The source audit on 2026-11-13 used `268b234e4336789922a6b15dd1236963e131d707`.
 [Current-state audit](planning/CURRENT-STATE-2026-11-13.md)
@@ -46,22 +47,24 @@ tracks the remaining v0.2.0 checks.
 
 Evidence columns:
 
-- **Linux:** v0.1.59 passed isolated Fedora 44/45 upgrades and desktop launches.
-  The signed Fedora 45 reader passed native GTK virtual printing in a private
-  Wayland session. Historical checks retain their original release and scope.
+- **Linux:** v0.1.71 passed isolated Fedora 44/45 upgrades and desktop launches.
+  The signed Fedora 45 reader passed native chooser, navigation, Save As,
+  password, clipboard, Wayland scaling and GTK Print to File checks. Historical checks retain their original release and scope.
   [Release and installed-package evidence](RELEASE-STATUS.md)
 - **Linux CI:** public PRs retain independent hosted validation; private builds
   use controlled adapters. This development workstation uses approved public hosted PR CI for Rust
   compilation; no local Rust compilation is permitted. Skipped jobs never count as PASS; see
   [BUILD-INFRASTRUCTURE.md](BUILD-INFRASTRUCTURE.md).
-- **Hosted Win:** the v0.1.59 hosted application and package workflows passed.
+- **Hosted Win:** the v0.1.71 hosted application and installer workflows passed.
   Earlier check marks retain their service or desktop scope. Manual Windows
   input and physical printer acceptance remain with the operator.
   [Release and hosted evidence](RELEASE-STATUS.md)
 - **Windows test machine:** the last full recorded native workstation pass is
   **v0.1.14** ([receipt](validation/windows-v0.1.14.md)); v0.1.16 was deferred.
-  Current manual Windows qualification needs an exact-source receipt from the
-  controlled native harness; hosted evidence cannot substitute for it.
+  Owner decision (16 December 2026): for v0.2.0, the operator's manual Windows
+  Scenario A walkthrough and physical print check on the exact candidate,
+  together with hosted Windows validation, replace automated runs on this
+  machine. Hosted evidence alone still does not count as desktop acceptance.
 - **User:** no row is owner-accepted yet. Real-user acceptance remains pending.
 
 ## Platform and UI
@@ -70,11 +73,11 @@ Evidence columns:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-PLAT-1 native Fedora + Windows | all | Automated tests passed | `build`, `build.ps1`, `Cargo.toml` | gate build, fmt, Clippy (default + Windows print feature) | ✓ | ✓ MSVC | ✓ v0.1.14 | – | Windows test machine retest of current tag |
 | R-PLAT-2 Rust + Slint | all | Implemented | `ui/*.slint`, `src/app.rs` | — | ✓ | ✓ | ✓ | – | — |
-| R-PLAT-3 PDFium pinned | all | 8206 candidate pending qualification | `src/pdf.rs` | `check-engine-paths.py` | ✓ | pending for 8206 | ✓ v0.1.70 (8125) | – | Two December core PDFium fixes require promotion of a patched runtime. [Package qualification](https://github.com/w3fans/dPDF/issues/142) |
+| R-PLAT-3 PDFium pinned | all | Automated tests passed | `src/pdf.rs` | `check-engine-paths.py` | ✓ v0.1.71 (8206) | ✓ v0.1.71 (8206) | ✓ v0.1.70 (8125) | – | December PDFium security fixes shipped with chromium/8206 in v0.1.71 ([#143](https://github.com/w3fans/dPDF/pull/143), [#142](https://github.com/w3fans/dPDF/issues/142) closed). Native Windows acceptance follows the stable candidate walkthrough |
 | R-PLAT-4 qpdf assembly | v0.4.0 | Automated tests passed | `src/assembly.rs` | `check-pages.py`; qpdf 11 job-syntax unit test | ✓ (12.3.2 gate; 11.9 Linux CI) | ✓ (12.4.2) | ✓ v0.1.14 | – | Current Windows packaging stages the pinned qpdf helper and its notices; native current-tag acceptance is pending. qpdf 11 support was broken (job JSON `rotate` list) until the PR-CI fix; mixed rotation angles in one export need qpdf 12 |
 | R-PLAT-5 Rust image cleanup | v0.4.0 | Automated tests passed | `src/imaging.rs`, `src/mark_studio.rs` | `check-marks.py`, studio smoke; see R-SIG-3 | ✓ historical | ✓ historical | ✓ v0.1.14 | – | Real scanner/phone-image and native clipboard acceptance (T10) |
 | R-PLAT-6 native integrations | v0.2.0 | Implemented | `src/platform.rs`, `packaging/` | registration checks | ✓ user-level launcher | ✓ registration (15 checks) | – | – | v0.1.59 installer qualification recorded. Manual default-app UX remains |
-| R-PLAT-7 packaging | v0.2.0 | Implemented | `scripts/stage-linux.sh`, `packaging/windows/*.ps1`, `packaging/windows/dpdf.wxs`, `.github/workflows/windows-installer.yml` | `check-windows-stage.py`, `check-desktop.py`, `test-msi.ps1` (install/run/uninstall) | ✓ v0.1.59 Fedora 44/45 isolated upgrades and removal | ✓ v0.1.59 MSI and portable ZIP | – | – | Code signing and operator install/upgrade acceptance on the stable candidate. [v0.1.59 delivery evidence](RELEASE-STATUS.md) |
+| R-PLAT-7 packaging | v0.2.0 | Implemented | `scripts/stage-linux.sh`, `packaging/windows/*.ps1`, `packaging/windows/dpdf.wxs`, `.github/workflows/windows-installer.yml` | `check-windows-stage.py`, `check-desktop.py`, `test-msi.ps1` (install/run/uninstall) | ✓ v0.1.59 Fedora 44/45 isolated upgrades and removal | ✓ v0.1.59 MSI and portable ZIP | – | – | Unsigned: SmartScreen asks once ([signing options](planning/progress/T19-windows-upgrade-signing-2026-12-17.md#code-signing)). Each installer build now tests an [upgrade from the previous MSI](planning/progress/T19-windows-upgrade-signing-2026-12-17.md); operator install and upgrade on the stable candidate remain |
 | R-UI-1 layout | v0.2.0 | Implemented | `ui/workspace.slint` | `--smoke-ui` | ✓ | ✓ | ✓ v0.1.14 | – | Retain R-UI-4 status coverage; native visual acceptance remains |
 | R-UI-2 toolbar | v0.2.0 | Implemented | `ui/workspace.slint` | `--smoke-ui` | ✓ | ✓ | – | – | Single reader toolbar at every width. View holds page layout, rotation and fit options. The tools menu holds remarks visibility, active revision and editing tools. The shared revision selector dates to PR #4 (c0833c2); T04 implementation/generated checks complete ([exit receipt](planning/progress/T04-exit-2026-11-13.md)); real Wayland/Windows visual/input acceptance remains T06; empty-Review history crossover fixed in PR #9 (a80603e), full public CI and focused X11 replay passed ([receipt](planning/progress/T04-history-2026-11-13.md)); focused-text history crossover fixed in PR #12 (a50144c), full CI and native X11 replay passed ([receipt](planning/progress/T04-focused-text-history-2026-11-13.md)); long-label/empty/loading toolbar states exercised at three scales in both themes, broader native acceptance still pending; signatures under "Marks…" |
 | R-UI-3 sidebar | v0.2.0 | Automated tests passed | `src/app.rs` | thumbnails, bookmarks, remarks list in smoke | ✓ | ✓ | – | – | Library is a separate window |
@@ -91,11 +94,11 @@ The normal GNOME and Windows operator checks remain open.
 
 | ID | Status | Main files | Automated tests | Linux | Hosted Win | Windows test machine | User | Remaining / blocker |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| R-READ-1 fast open / CLI / Open with | Automated tests passed | `src/main.rs`, `src/pdf.rs` | `check-reader.py`, `benchmark-reader.py`, registration | ✓ | ✓ | ✓ v0.1.14 | – | Long/very large document benchmarks |
+| R-READ-1 fast open / CLI / Open with | Automated tests passed | `src/main.rs`, `src/pdf.rs` | `check-reader.py`, `benchmark-reader.py`, registration | ✓ | ✓ | ✓ v0.1.14 | – | [Real-document benchmark](planning/progress/T05-office-corpus-2026-12-17.md): 56 documents up to 756 pages, median first page 22.5 ms. Owner Scenario A |
 | R-READ-2 drag-and-drop | Automated tests passed | `src/app.rs` | `check-file-drop.py` (X11 XDND), Windows OLE drop diag; bounded Wayland parser in vendored Winit (v0.1.51) | ✓ X11 and [native Nautilus/Weston transfer](planning/progress/T06-wayland-controls-2026-11-29.md) | ✓ [merged main hosted desktop](https://github.com/w3fans/dPDF/actions/runs/46212413078), 3 scales | – | – | Normal GNOME and real Explorer acceptance |
 | R-READ-3 tabs | Automated tests passed | `src/app.rs` | `check-tabs.py`, smoke | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-READ-4 smooth scroll | Automated tests passed | `src/document.rs`, `src/app.rs`, `src/cache.rs` | `check-viewport.py` and ordered viewport bounds over mixed page sizes | ✓ | ✓ | – | – | Operator scrolling and trackpad acceptance |
-| R-READ-5 single/continuous/facing | Automated tests passed | `src/document.rs`, `src/app.rs` | layout unit tests and `check-viewport.py` | ✓ | ✓ | ✓ v0.1.14 | – | [Zoomed two-page navigation reproduction](planning/progress/T05-facing-page-jump-2026-12-02.md) |
+| R-READ-5 single/continuous/facing | Automated tests passed | `src/document.rs`, `src/app.rs` | layout unit tests and `check-viewport.py` | ✓ | ✓ | ✓ v0.1.14 | – | [Zoomed two-page jump](planning/progress/T05-facing-page-jump-2026-12-02.md) fixed; [package replay](planning/progress/T05-T06-december-fix-replays-2026-12-17.md) passed at scales 1, 1.5 and 2 |
 | R-READ-6 fit/actual/zoom/wheel | Automated tests passed | `src/app.rs`, `src/document.rs` | smoke Ctrl+wheel, editable zoom field | ✓ | ✓ | – | – | T05 bounded high-zoom detail merged. [Pointer zoom over blank margins](planning/progress/T05-wheel-zoom-margins-2026-12-02.md). [Mixed-scale Wayland candidate](planning/progress/T06-wayland-controls-2026-11-29.md) passed both native Weston output moves. Operator mixed-DPI acceptance remains open |
 | R-READ-7 thumbnails | Automated tests passed | `src/app.rs` | smoke | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-READ-8 bookmarks | Automated tests passed | `src/pdf.rs`, `src/app.rs` | smoke bookmark navigation (v0.1.43) | ✓ including private native Wayland pointer | ✓ | – | – | Owner Scenario A |
@@ -115,7 +118,7 @@ The normal GNOME and Windows operator checks remain open.
 | R-PRN-3 fit/actual physical scale | Automated tests passed | `src/print_plan.rs` | native print geometry incl. UserUnit | ✓ to file | ✓ to PDF | – | – | **Gate:** physical paper output on both platforms. [Verified ruler fixtures](planning/progress/T09-physical-print-2026-11-29.md) |
 | R-PRN-4 remember printer | Native queue persistence implemented | `src/preferences.rs`, `src/native_print.rs`, `src/windows_print.rs` | preferences and native receipt tests | [Private two-queue native replay](planning/progress/T08-windows-print-measurements-2026-11-29.md#native-linux-printer-preference-replay) | Hosted automated checks, native printer selection pending | – | – | Save the confirmed device queue after submission. Preserve the recent printer after cancellation or file output |
 | R-PRN-5 reliable on Linux + Windows | Implemented | — | — | partial | partial | – | – | **v0.2.0 blocker:** real printers on both platforms |
-| R-PRN-6 fast/compact jobs | Implemented on eligible Linux CUPS queues; overall qualification incomplete | `src/native_print/direct_pdf.rs`, `scripts/check-native-cups.py` | [CUPS/file regressions](validation/native-cups-preview.md), [published RPM qualification](validation/fedora-copr-v0.1.48.md) | F44/F45: 34 app + nine CUPS checks each recorded for v0.1.54 in RELEASE-STATUS; earlier v0.1.48 receipt retained | baseline measurements only | – | – | Direct PDF for all/single/contiguous pages and private vector subsets for disjoint ranges on configured PDF queues; preparation failures/advanced layouts retain renderer and confirmation. Virtual-file output remains rasterized. [T08 records hosted GDI phases](planning/progress/T08-windows-print-measurements-2026-11-29.md). Physical spool and sheet measurements remain due before the optimization decision |
+| R-PRN-6 fast/compact jobs | Implemented on eligible Linux CUPS queues; overall qualification incomplete | `src/native_print/direct_pdf.rs`, `scripts/check-native-cups.py` | [CUPS/file regressions](validation/native-cups-preview.md), [published RPM qualification](validation/fedora-copr-v0.1.48.md) | F44/F45: 34 app + nine CUPS checks each recorded for v0.1.54 in RELEASE-STATUS; earlier v0.1.48 receipt retained | baseline measurements only | – | – | Direct PDF for all/single/contiguous pages and private vector subsets for disjoint ranges on configured PDF queues; preparation failures/advanced layouts retain renderer and confirmation. Virtual-file output remains rasterized. [T08 records hosted GDI phases](planning/progress/T08-windows-print-measurements-2026-11-29.md). Windows keeps the qualified GDI path for v0.2.0 ([T08 decision](planning/progress/T08-windows-print-measurements-2026-11-29.md#optimization-decision)); compact Windows jobs stay open after v0.2.0 |
 
 ## Page operations (v0.4.0)
 
@@ -175,7 +178,7 @@ Production baking is **disabled**. No row below may be read as production-ready.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-SHR-1 email with attachment | Not started | — | — | – | – | – | – | Deliberately deferred: no reliable cross-platform attach |
 | R-SHR-2 reveal / copy path | Automated tests passed | `src/app.rs`, `src/platform.rs` | smoke share panel, unsaved refusal, successful and failed Save As | ✓ | ✓ | – | – | Share can select the open PDF or its last successful Save As copy in the current tab |
-| R-PERF-1, R-PERF-2 launch, zoom, scroll | Automated tests passed | `src/pdf.rs`, `src/cache.rs`, `src/document.rs`, `src/app.rs` | `benchmark-reader.py`, viewport virtualisation, viewport intersection | ✓ | – | – | – | [Dense neighboring page reproduction](planning/progress/T05-visible-page-priority-2026-12-02.md). Representative office-PDF benchmarks and operator acceptance remain open |
+| R-PERF-1, R-PERF-2 launch, zoom, scroll | Automated tests passed | `src/pdf.rs`, `src/cache.rs`, `src/document.rs`, `src/app.rs` | `benchmark-reader.py`, viewport virtualisation, viewport intersection | ✓ | – | – | – | [Real-document benchmark](planning/progress/T05-office-corpus-2026-12-17.md) and [dense neighboring page replay](planning/progress/T05-T06-december-fix-replays-2026-12-17.md) on the signed v0.1.71 package. Operator acceptance remains open |
 | R-PERF-3 bounded memory | Automated tests passed | `src/cache.rs` | `benchmark-buffers.py` (shared reader) | ✓ | – | – | – | — |
 | R-PERF-4 preserve untouched pages | Automated tests passed for assembly/overlay; secure baking is prototype | `src/assembly.rs`, `src/overlay.rs`, `src/block_probe.rs` | exact untouched streams/pixels; see R-INT-1 and R-SSB-3 | ✓ historical | ✓ historical | ✓ v0.1.14 assembly | – | Retain assembly fidelity (T07); production baking proof remains T13/T14 |
 | R-INT-1 preserve untouched pages | Automated tests passed | `src/assembly.rs` | exact streams/pixels | ✓ | ✓ | ✓ v0.1.14 | – | — |

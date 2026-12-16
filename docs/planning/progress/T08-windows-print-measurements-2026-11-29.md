@@ -66,10 +66,19 @@ After explicit operator selection of a test queue, use the same fixture content
 with a unique basename per trial. Record the Windows build, exact queue, model,
 driver and version, port, processor, connection, paper and orientation. Use the
 normal print dialog for all 50 pages and separately page 7, with fit scaling and
-one copy. In parallel, a read-only observer can identify the new job by its
-unique document name on that queue and capture its ID, datatype, status and
-maximum visible spool bytes using `GetJob` level 2. Keep the sample interval and
-record an unavailable result if the spooler removes the job before observation.
+one copy. Start the read-only queue observer immediately before confirming the
+job. Pass the selected local queue name exactly and use the exact generated
+PDF basename as the title.
+
+```powershell
+py scripts/windows_spool.py --queue "Office test queue" --title "Scenario A print trial 01.pdf" > spool-trial-01.json
+```
+
+The observer uses `EnumJobsW` level 2. It records only the matched job ID,
+datatype, sampled status bits and maximum observed spool size. Keep its sample
+interval with the receipt. An unseen, zero-size or ambiguous job produces an
+unavailable result. The maximum is a sampled value, and a queue may remove the
+job between samples. Record physical sheet timing separately.
 Record time from operator confirmation to the first and last visible sheets
 and retain the output count and content checks. Compare repeated trials under
 equivalent idle queue and driver settings. Keep machine-specific identities and
@@ -79,8 +88,8 @@ the same 50-page input, separate scale cases and a receipt checklist.
 
 On Windows, Microsoft documents [StartDocW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-startdocw)
 as synchronous and returning the print job ID. [GetJob](https://learn.microsoft.com/en-us/windows/win32/printdocs/getjob)
-and [JOB_INFO_2](https://learn.microsoft.com/en-us/windows/win32/printdocs/job-info-2)
-expose job data, including spool bytes. Spool status `PRINTED` can mean the job
+and [EnumJobs](https://learn.microsoft.com/en-us/windows/win32/printdocs/enumjobs)
+expose [JOB_INFO_2](https://learn.microsoft.com/en-us/windows/win32/printdocs/job-info-2) data, including spool bytes. Spool status `PRINTED` can mean the job
 was sent to the printer and does not certify sheet timing. A virtual printer's
 finished PDF length is separately useful as a reproducible output measurement.
 
@@ -96,8 +105,30 @@ that path would need driver and settings equivalence before selection. Retain
 the existing GDI path pending measured native results and review.
 
 Local checks exercise report validation and existing dialog contracts.
-Physical spool measurements, sheet timings and the optimization decision
-remain open.
+
+**Decision for v0.2.0 (17 December 2026): keep the qualified GDI path on Windows.
+Compact Windows submission is deferred and R-PRN-6 stays open for Windows.**
+
+- Scenario A prints single pages and short ranges. In the hosted baseline,
+  page 7 finished in 0.58 s from `StartDoc` to `EndDoc` return. The full
+  50-page job took 15.7 s (about 0.3 s per page) and produced 10.9 MB of
+  virtual output. Short jobs are fast, and long jobs are slower and larger but
+  correct.
+- The only compact alternatives are PDF passthrough, which needs positive
+  device capability, and the Print Document Package (XPS) API. Neither can be
+  selected without per-driver settings-equivalence evidence. Adding one before
+  the stable reader would replace a path that already passes native dialog,
+  range, scale, cancellation and Print-to-PDF source-protection checks with an
+  unqualified one.
+- The physical checklist row ("Pages 1-3,7 print 4 sheets in order") and the
+  ruler checks qualify the GDI path on real hardware. The read-only
+  `windows_spool.py` observer above can capture spool bytes during those
+  trials. It is optional, and the gate does not depend on it.
+- Revisit after v0.2.0. A capability-gated compact path for Windows queues that
+  report PDF or XPS support needs repeated same-environment trials against this
+  baseline, page-count, order and scale equivalence, and one submission per
+  action. Until then, the Windows release notes state that long jobs are sent
+  as page images.
 
 ## Remember the printer used by the native dialog
 
