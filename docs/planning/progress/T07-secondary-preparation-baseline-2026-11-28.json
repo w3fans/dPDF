@@ -10,7 +10,7 @@
     {
       "operation": "replace",
       "protected_exit_code": 1,
-      "protected_error": "Page assembly invalidates any existing cryptographic signatures in the result; source files are preserved.\nError: Inspect PDF: qpdf exited exit status: 2: qpdf: /var/tmp/cvf-dev-tmp/.tmpNbLsBO/source-1.pdf: invalid password",
+      "protected_error": "Page assembly invalidates any existing cryptographic signatures in the result; source files are preserved.\nError: Inspect PDF: qpdf exited exit status: 2: qpdf: /tmp/.tmpNbLsBO/source-1.pdf: invalid password",
       "existing_destination_preserved": true,
       "source_hashes_preserved": true,
       "unlocked_control_exit_code": 0,
@@ -19,7 +19,7 @@
     {
       "operation": "insert",
       "protected_exit_code": 1,
-      "protected_error": "Page assembly invalidates any existing cryptographic signatures in the result; source files are preserved.\nError: Inspect PDF: qpdf exited exit status: 2: qpdf: /var/tmp/cvf-dev-tmp/.tmps9QUIo/source-1.pdf: invalid password",
+      "protected_error": "Page assembly invalidates any existing cryptographic signatures in the result; source files are preserved.\nError: Inspect PDF: qpdf exited exit status: 2: qpdf: /tmp/.tmps9QUIo/source-1.pdf: invalid password",
       "existing_destination_preserved": true,
       "source_hashes_preserved": true,
       "unlocked_control_exit_code": 0,
@@ -28,7 +28,7 @@
     {
       "operation": "merge",
       "protected_exit_code": 1,
-      "protected_error": "Page assembly invalidates any existing cryptographic signatures in the result; source files are preserved.\nError: Inspect PDF: qpdf exited exit status: 2: qpdf: /var/tmp/cvf-dev-tmp/.tmpY3CSFe/source-1.pdf: invalid password",
+      "protected_error": "Page assembly invalidates any existing cryptographic signatures in the result; source files are preserved.\nError: Inspect PDF: qpdf exited exit status: 2: qpdf: /tmp/.tmpY3CSFe/source-1.pdf: invalid password",
       "existing_destination_preserved": true,
       "source_hashes_preserved": true,
       "unlocked_control_exit_code": 0,
