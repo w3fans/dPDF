@@ -21,7 +21,7 @@ Add a per-operation protected-input continuation while retaining the existing ow
 - Bound retained additional snapshots and unlocked output, document the proposed aggregate budget and preserve the existing mixed-input workflow. Keep one decoded image at a time. Do not impose a smaller source-count limit that silently breaks the existing 55-input case.
 - Preserve existing destinations until all inputs are authenticated/prepared and final publication is claimed. Explain that the edited result is unencrypted while originals remain unchanged. Secrets remain operation memory only.
 
-Required focused behavior: multiple protected inputs; Unicode/spaced/empty-password cases; wrong retry; cancel first/later input; close/shutdown/stale reply; source alias mutation during a prompt; no plaintext credential in logs/argv/settings/recovery; unchanged source/destination on failure. Run existing page, password, alias and owned-helper corpora on the final source. Native compilation remains on approved hosted/R7 paths, never this source workstation.
+Required focused behavior: multiple protected inputs; Unicode/spaced/empty-password cases; wrong retry; cancel first/later input; close/shutdown/stale reply; source alias mutation during a prompt; no plaintext credential in logs/argv/settings/recovery; unchanged source/destination on failure. Run existing page, password, alias and owned-helper corpora on the final source. Native compilation remains on approved hosted or Windows test machine paths, never this source workstation.
 
 ## Remaining T07 scope
 

@@ -49,6 +49,19 @@ def receipt_stamp(output):
             for name in ('copr-release.json', 'SHA256SUMS-fedora.txt')}
 
 
+def privacy_approved(source, tag, patterns, report):
+    """Check a tag before publication. Only recorded findings count as a refusal."""
+    report.unlink(missing_ok=True)
+    result = subprocess.run([sys.executable, str(source / 'scripts/check-public-export.py'),
+                             '--patterns-file', str(patterns), '--ref', tag,
+                             '--report', str(report)], cwd=source)
+    if result.returncode == 0:
+        return True
+    if not report.is_file() or not json.loads(report.read_text())['findings']:
+        raise ValueError('Privacy check did not complete; nothing submitted')
+    return False
+
+
 def verify_completed(source, tag, commit, output):
     receipt_path = output / 'copr-release.json'
     if not receipt_path.exists():
@@ -133,7 +146,8 @@ def main():
             raise ValueError('Qualified baseline receipt is required before automatic publication')
         tags = [tag for tag in git(args.repository, 'tag', '--list', 'v*').splitlines()
                 if is_release_tag(tag) and tag_version(tag) > baseline]
-        for tag in sorted(tags, key=tag_version):
+        tags.sort(key=tag_version)
+        for tag in tags:
             source, commit = source_checkout(args, tag)
             output = args.outputs / tag / 'copr'
             if completed(source, tag, commit, output):
@@ -147,9 +161,15 @@ def main():
             if args.dry_run:
                 print(json.dumps(dict(tag=tag, source_commit=commit, status='QUEUED', new_build_submitted=False)), flush=True)
                 continue
-            subprocess.run([sys.executable, str(source / 'scripts/check-public-export.py'),
-                            '--patterns-file', str(args.privacy_patterns), '--ref', tag,
-                            '--report', str(output.parent / 'public-export-check.json')], cwd=source, check=True)
+            if not privacy_approved(source, tag, args.privacy_patterns,
+                                    output.parent / 'public-export-check.json'):
+                # Tags never move, so this version stays unpublished. It must not
+                # hold back a corrected later version.
+                if tag == tags[-1]:
+                    raise ValueError(f'Privacy check refused the newest tag {tag}')
+                print(json.dumps(dict(tag=tag, source_commit=commit, status='REFUSED_PRIVACY',
+                                      new_build_submitted=False)), flush=True)
+                continue
             command = [sys.executable, str(source / 'scripts/publish-copr.py'), '--tag', tag,
                        '--output', str(output), '--pdfium-sources', str(args.pdfium_sources),
                        '--source-cache', str(args.source_cache), '--cargo-home', str(args.cargo_home)]

@@ -64,7 +64,7 @@ destinations, catalog open actions, action semantics, labels, widget appearances
 complex forms/XFA, annotation ownership, file-attachment annotations or external
 viewer round trips. Source validity is still checked by existing helpers. Full
 T07 metadata contract and Scenario B qualification remain OPEN. No release,
-version, tag, production baking or R7 acceptance is implied.
+version, tag, production baking or Windows test machine acceptance is implied.
 
 The protected-input native-window corpus also includes a generated encrypted
 named-link input: authenticate (including a wrong-password retry), then require
