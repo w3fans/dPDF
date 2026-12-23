@@ -1,6 +1,7 @@
 //! Explicit real-window development diagnostics, separate from the reader controller.
 use super::*;
 use std::sync::mpsc;
+mod navigation;
 mod page_helper;
 mod print_helper;
 mod protected_pages;
@@ -40,7 +41,7 @@ pub(super) struct SmokeCheck {
     tab_original_size: Option<slint::PhysicalSize>,
     order_expected: Vec<usize>,
     order_scroll_before: f32,
-    order_ticks: u8,
+    order_ticks: u16,
     entry_target: usize,
     bookmark_target: Option<usize>,
     save_folder: Option<tempfile::TempDir>,
@@ -1583,6 +1584,10 @@ impl SmokeCheck {
             }
             self.pending_key = self.viewport.pending_key.take();
             self.pending_selection = self.viewport.pending_selection.take();
+            return;
+        }
+        if std::env::var_os("DPDF_SMOKE_NAVIGATION").is_some() {
+            self.navigation_advance(app, ui);
             return;
         }
         if std::env::var_os("DPDF_SMOKE_TABS").is_some() {

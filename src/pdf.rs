@@ -43,6 +43,9 @@ pub struct PagePasswordRequest {
     pub input: u64,
 }
 
+/// Keep one page's links bounded; dense index pages hold a few hundred.
+const MAX_PAGE_LINKS: usize = 10_000;
+
 pub enum Command {
     Open(DocumentId, PathBuf),
     OpenSnapshot(DocumentId, PathBuf, Arc<Vec<u8>>),
@@ -83,6 +86,7 @@ pub enum Command {
         token: u64,
         bounds: NormalizedRect,
     },
+    Links(DocumentId, usize),
     SaveCopy(DocumentId, PathBuf),
     ExportPages {
         id: DocumentId,
@@ -166,6 +170,7 @@ pub enum Event {
         hits: Vec<SearchHit>,
         truncated: bool,
     },
+    Links(DocumentId, usize, Vec<PageLink>),
     SelectedText {
         id: DocumentId,
         token: u64,
@@ -322,6 +327,63 @@ fn render(document: &PdfDocument<'_>, key: &RenderKey) -> Result<Frame> {
     })
 }
 
+/// Map a PDF rectangle onto the page as rendered. Empty and off-page areas give none.
+fn normalized_bounds(
+    page: &PdfPage<'_>,
+    rect: PdfRect,
+    config: &PdfRenderConfig,
+) -> Result<Option<NormalizedRect>> {
+    let mut points = Vec::with_capacity(4);
+    for (x, y) in [
+        (rect.left(), rect.top()),
+        (rect.right(), rect.top()),
+        (rect.left(), rect.bottom()),
+        (rect.right(), rect.bottom()),
+    ] {
+        points.push(page.points_to_pixels(x, y, config)?);
+    }
+    let left = (points.iter().map(|p| p.0).min().unwrap_or(0) as f32 / 10_000.0).clamp(0.0, 1.0);
+    let top = (points.iter().map(|p| p.1).min().unwrap_or(0) as f32 / 10_000.0).clamp(0.0, 1.0);
+    let right = (points.iter().map(|p| p.0).max().unwrap_or(0) as f32 / 10_000.0).clamp(0.0, 1.0);
+    let bottom = (points.iter().map(|p| p.1).max().unwrap_or(0) as f32 / 10_000.0).clamp(0.0, 1.0);
+    Ok((right > left && bottom > top).then_some(NormalizedRect {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+    }))
+}
+
+fn page_links(document: &PdfDocument<'_>, index: usize) -> Result<Vec<PageLink>> {
+    let pages = document.pages();
+    let count = pages.len() as usize;
+    let page = pages.get(index as i32)?;
+    let config = PdfRenderConfig::new().set_fixed_size(10_000, 10_000);
+    let mut links = Vec::new();
+    for link in page.links().iter().take(MAX_PAGE_LINKS) {
+        // PDFium follows both a direct destination and a GoTo action here.
+        let target = match link.destination() {
+            Some(destination) => destination
+                .page_index()
+                .ok()
+                .and_then(|page| usize::try_from(page).ok())
+                .filter(|page| *page < count)
+                .map(LinkTarget::Page),
+            None => link
+                .action()
+                .and_then(|action| action.as_uri_action()?.uri().ok())
+                .map(LinkTarget::Url),
+        };
+        if let Some(target) = target
+            && let Ok(rect) = link.rect()
+            && let Some(bounds) = normalized_bounds(&page, rect, &config)?
+        {
+            links.push(PageLink { bounds, target });
+        }
+    }
+    Ok(links)
+}
+
 fn find_matches(
     page: &PdfPage<'_>,
     index: usize,
@@ -344,32 +406,7 @@ fn find_matches(
         }
         let mut bounds = Vec::new();
         for segment in segments.iter() {
-            let rect = segment.bounds();
-            let mut points = Vec::with_capacity(4);
-            for (x, y) in [
-                (rect.left(), rect.top()),
-                (rect.right(), rect.top()),
-                (rect.left(), rect.bottom()),
-                (rect.right(), rect.bottom()),
-            ] {
-                points.push(page.points_to_pixels(x, y, &config)?);
-            }
-            let left =
-                (points.iter().map(|p| p.0).min().unwrap_or(0) as f32 / 10_000.0).clamp(0.0, 1.0);
-            let top =
-                (points.iter().map(|p| p.1).min().unwrap_or(0) as f32 / 10_000.0).clamp(0.0, 1.0);
-            let right =
-                (points.iter().map(|p| p.0).max().unwrap_or(0) as f32 / 10_000.0).clamp(0.0, 1.0);
-            let bottom =
-                (points.iter().map(|p| p.1).max().unwrap_or(0) as f32 / 10_000.0).clamp(0.0, 1.0);
-            if right > left && bottom > top {
-                bounds.push(NormalizedRect {
-                    x: left,
-                    y: top,
-                    width: right - left,
-                    height: bottom - top,
-                });
-            }
+            bounds.extend(normalized_bounds(page, segment.bounds(), &config)?);
         }
         hits.push(SearchHit {
             page: index,
@@ -1116,6 +1153,13 @@ pub fn start() -> Worker {
                         selected_text(&document.pdf.pages().get(page as i32)?, bounds)
                     })().map_err(|error| format!("{error:#}"));
                     let _ = responses.send(Event::SelectedText { id, token, text: result });
+                }
+                Some(Command::Links(id, page)) => {
+                    // A damaged annotation only costs its page the clickable links.
+                    let links = documents.get(&id).and_then(|document| {
+                        page_links(&document.pdf, page).ok()
+                    }).unwrap_or_default();
+                    let _ = responses.send(Event::Links(id, page, links));
                 }
                 Some(Command::PagePassword(target, password)) => {
                     if let Ok(jobs) = &background {

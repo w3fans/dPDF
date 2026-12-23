@@ -242,6 +242,8 @@ export component Workspace inherits Window {
     callback cancel-search();
     callback next-result(int);
     callback select-sidebar(int);
+    in property <bool> link-hover;
+    callback hover-page(int, float, float);
     callback select-text(int, float, float, float, float, bool);
     callback copy-text();
     callback select-page-text();
@@ -342,6 +344,15 @@ export component Workspace inherits Window {
             if (event.text == Key.Escape) { root.clear-selection(); return accept; }
             if (event.text == Key.PageDown) { root.navigate(1); return accept; }
             if (event.text == Key.PageUp) { root.navigate(-1); return accept; }
+            if (event.text == Key.Home) { root.shortcut("first-page"); return accept; }
+            if (event.text == Key.End) { root.shortcut("last-page"); return accept; }
+            if (event.modifiers.alt && event.text == Key.LeftArrow) { root.shortcut("back"); return accept; }
+            if (event.modifiers.alt || event.modifiers.control || event.modifiers.meta) { return reject; }
+            if (event.text == Key.UpArrow) { root.shortcut("line-up"); return accept; }
+            if (event.text == Key.DownArrow) { root.shortcut("line-down"); return accept; }
+            if (event.text == Key.LeftArrow) { root.shortcut("left"); return accept; }
+            if (event.text == Key.RightArrow) { root.shortcut("right"); return accept; }
+            if (event.text == " ") { root.shortcut(event.modifiers.shift ? "screen-up" : "screen-down"); return accept; }
             return reject;
         }
         VerticalLayout {
@@ -769,7 +780,7 @@ export component Workspace inherits Window {
                             if tile.ready: Image { source: tile.bitmap; width: parent.width; height: parent.height; image-fit: fill; }
                             if !tile.ready: Text { text: "Page " + (tile.page + 1); color: #737b87; horizontal-alignment: center; vertical-alignment: center; }
                             TouchArea {
-                                mouse-cursor: root.mark-pending || (root.review-visible && root.review-tool>0) ? crosshair : text;
+                                mouse-cursor: root.mark-pending || (root.review-visible && root.review-tool>0) ? crosshair : root.link-hover ? pointer : text;
                                 pointer-event(event) => {
                                     if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
                                         keys.focus();
@@ -779,6 +790,7 @@ export component Workspace inherits Window {
                                         root.select-text(tile.page, self.pressed-x / self.width, self.pressed-y / self.height, self.mouse-x / self.width, self.mouse-y / self.height, true);
                                     }
                                     if (event.kind == PointerEventKind.cancel) { root.clear-selection(); }
+                                    if (event.kind == PointerEventKind.move && !self.pressed) { root.hover-page(tile.page, self.mouse-x / self.width, self.mouse-y / self.height); }
                                 }
                                 moved => {
                                     if (self.pressed) {

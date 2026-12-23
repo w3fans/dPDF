@@ -1,7 +1,8 @@
 use anyhow::{Context, Result, bail};
 use std::{path::Path, process::Command, sync::atomic::AtomicBool};
 
-/// Called only for fixed public About links after the user activates a button.
+/// Called after the user activates a fixed About link or a PDF link whose web or
+/// mail address the reader has checked.
 pub fn open_url(url: &str) -> Result<()> {
     #[cfg(target_os = "linux")]
     {

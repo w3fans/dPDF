@@ -117,6 +117,18 @@ impl NormalizedRect {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LinkTarget {
+    Page(usize),
+    Url(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct PageLink {
+    pub bounds: NormalizedRect,
+    pub target: LinkTarget,
+}
+
 #[derive(Clone, Debug)]
 pub struct SearchHit {
     pub page: usize,
