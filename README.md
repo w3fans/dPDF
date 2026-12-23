@@ -309,8 +309,8 @@ previews refuse to run until it has. When a meaningful batch of work is ready,
 `./release.sh patch` calculates the
 next 0.1.x patch with the installed standard controller, synchronizes version files,
 runs checks and an optimized build, and atomically pushes main plus its annotated
-tag. GitHub Actions publishes a development preview with source archives. Stable
-v0.2.0 remains gated on reader acceptance.
+tag. GitHub Actions publishes a development preview with source archives.
+`./release.sh stable` cuts a stable release the same way after owner acceptance.
 
 For intermediate work, `./release.sh checkpoint` synchronizes through the installed standard `rsyn`
 transport, runs standard validation/hooks and lease guards, then commits/pushes

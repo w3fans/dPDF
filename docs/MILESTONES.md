@@ -72,6 +72,9 @@ The operator cases below remain required for the stable candidate.
   Manual installer/default-app and real file-manager acceptance remain.
 - Record Scenario A results on both platforms, then qualify the stable release
   using the user's standard tools. No 0.2.0 tag before this.
+  Owner acceptance (23 December 2026): the v0.1.73 automated checklist results
+  on installed Fedora packages and hosted Windows (including the desktop lane)
+  satisfy Scenario A; the physical paper print measurement is waived for v0.2.0.
 
 ## v0.4.0 — page operations and visual signing
 
