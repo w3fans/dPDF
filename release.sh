@@ -125,11 +125,9 @@ if [[ "${1:-}" == checkpoint || "${1:-}" == publish-release || "${1:-}" == publi
     standard="${ORIG_HOME:-/www/0rig}"
     agent="${AGENT_NAME:-dpdf-checkpoint}"
     mkdir -p .agents/runtime
-    exec 9>.agents/runtime/release.lock
-    flock -w 60 9
     created_lease=0
     cleanup() {
-        # Finishing a release lease requires this controller's lock to be free.
+        # Starting and finishing a lease both require the release lock to be free.
         exec 9>&-
         if [[ "$created_lease" == 1 ]]; then "$standard/tools/lease-adapter.sh" finish "$agent" "$PWD"; fi
     }
@@ -139,6 +137,8 @@ if [[ "${1:-}" == checkpoint || "${1:-}" == publish-release || "${1:-}" == publi
         created_lease=1
         "$standard/tools/lease-adapter.sh" claim-baseline "$agent" 'Owner-authorized source snapshot synchronized through standard rsyn; no competing lease' "$PWD"
     fi
+    exec 9>.agents/runtime/release.lock
+    flock -w 60 9
     lease_class="$(awk -F '\t' '$1 == "operation_class" { print $2; exit }' ".agents/runtime/$agent.lease" 2>/dev/null || true)"
     if [[ "$operation" != checkpoint && "$lease_class" != release ]]; then
         # 0rig authorizes release-check only for release leases: promote this
