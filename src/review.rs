@@ -905,6 +905,7 @@ impl Prepared {
         Ok(ExportResult {
             path: destination,
             pages: self.pages,
+            removed_links: 0,
         })
     }
 }

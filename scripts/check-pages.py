@@ -243,12 +243,23 @@ def main():
             tree = resolve(resolve(catalog['/Names'])['/Dests'])
             names = resolve(resolve(tree['/Kids'][0])['/Names'])
             assert names == ['u:replacement', {'/D': [replaced, '/Fit']}, 'u:unchanged', [unchanged, '/Fit']]
-        refused = folder / 'unsafe-link-removal.pdf'
-        refused.write_bytes(b'previous destination')
-        attempt = subprocess.run([binary, '--assemble', 'remove', str(linked), str(refused), '3', ''],
-                                 env=env, capture_output=True, timeout=60)
-        assert attempt.returncode and b'outside the output page tree' in attempt.stderr, attempt.stderr
-        assert refused.read_bytes() == b'previous destination'
+        shortened = folder / 'linked-contract-shortened.pdf'
+        attempt = run([binary, '--assemble', 'remove', str(linked), str(shortened), '3', ''])
+        assert b'4 links to missing pages were removed' in attempt.stderr, attempt.stderr
+        run([qpdf, '--check', str(shortened)])
+        assert streams(shortened) == streams(linked)[:2]
+        full = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(shortened)]).stdout)
+        objects_by_ref = full['qpdf'][1]
+        direct, action, named, retained, external, legacy = map(
+            resolve, resolve(resolve(full['pages'][0]['object'])['/Annots']))
+        assert all('/Dest' not in link and '/A' not in link for link in (direct, named, legacy))
+        assert resolve(action['/A']) == {'/S': '/Named', '/N': '/NextPage'}
+        assert retained['/A']['/D'] == 'u:unchanged'
+        assert external['/A']['/URI'] == 'u:https://example.invalid/'
+        broken = folder / 'already-broken-link.pdf'
+        broken.write_bytes(sample.write_pdf([
+            value.replace(b'/Dest (replacement)', b'/Dest (absent)') for value in linked_objects]))
+        run([binary, '--overlay', str(broken), str(folder / 'already-broken-link-mark.pdf'), str(mark_recipe)])
         print('PASS: compressed bookmarks, retained links and labels survive PDF, scan and visual-mark edits')
 
         opening_view_pages = [
@@ -287,8 +298,14 @@ def main():
             output_hash = hashlib.sha256(output.read_bytes()).digest()
             attempt = subprocess.run([binary, '--assemble', 'remove', str(opening), str(output), '3', ''],
                                      env=env, capture_output=True, timeout=60)
-            assert attempt.returncode and b'cannot preserve the pdf opening view' in attempt.stderr.lower(), attempt.stderr
-            assert hashlib.sha256(output.read_bytes()).digest() == output_hash
+            if kind == 'array':
+                assert attempt.returncode == 0, attempt.stderr
+                document = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(output)]).stdout)
+                objects_by_ref = document['qpdf'][1]
+                assert '/OpenAction' not in resolve(objects_by_ref['trailer']['value']['/Root'])
+            else:
+                assert attempt.returncode and b'cannot preserve the pdf opening view' in attempt.stderr.lower(), attempt.stderr
+                assert hashlib.sha256(output.read_bytes()).digest() == output_hash
             assert hashlib.sha256(opening.read_bytes()).digest() == opening_hash
         print('PASS: replacement pages and visual marks retain the opening view, zoom and action chain')
 

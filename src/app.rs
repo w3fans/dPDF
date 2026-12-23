@@ -2920,9 +2920,12 @@ impl Application {
                             }
                             ui.set_status(
                                 format!(
-                                    "Saved {} pages to {}",
+                                    "Saved {} pages to {}{}",
                                     result.pages,
-                                    result.path.display()
+                                    result.path.display(),
+                                    result
+                                        .removed_links_note()
+                                        .map_or_else(String::new, |note| format!(". {note}."))
                                 )
                                 .into(),
                             );

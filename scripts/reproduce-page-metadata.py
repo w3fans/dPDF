@@ -104,6 +104,7 @@ def inspect(qpdf, path):
                 target = resolve(target.get('/D'))
             valid = isinstance(target, list) and bool(target) and target[0] in pages
             links.append({'target_is_output_page': bool(valid),
+                          'has_destination': '/Dest' in record or '/A' in record,
                           'target_page': pages.index(target[0]) + 1 if valid else None})
     fields = data.get('acroform', {}).get('fields', [])
     associated = []

@@ -71,9 +71,9 @@ def main():
         credentials = [password, different_password, owner]
         legacy = encrypted('aes128.pdf', bits=128)
         empty = encrypted('empty-password.pdf', user='')
-        named = root / 'named-link.pdf'
-        named.write_bytes(metadata.fixture(sample, 'named-link'))
-        protected_named = encrypted('protected-named-link.pdf', source=named)
+        attached = root / 'attachment.pdf'
+        attached.write_bytes(metadata.fixture(sample, 'attachment'))
+        protected_attachment = encrypted('protected-attachment.pdf', source=attached)
         oversized = root / 'over-budget.pdf'
         with oversized.open('wb') as stream:
             stream.write(b'%PDF-1.7\n')
@@ -112,7 +112,7 @@ def main():
                      ('merge', 'stale', [locked], 1, 11),
                      ('merge', 'budget', [oversized], 0, None),
                      ('merge', 'destination-alias', [locked], 1, None),
-                     ('merge', 'compatibility', [protected_named], 1, None),
+                     ('merge', 'compatibility', [protected_attachment], 1, None),
                      ('merge', 'alias', [locked], 1, 11)]
             for index, (operation, mode, inputs, prompts, expected_pages) in enumerate(cases):
                 case = root / f'case-{index}'

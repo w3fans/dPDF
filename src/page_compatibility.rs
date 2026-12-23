@@ -1,16 +1,20 @@
 //! Preserve catalog attachments, form calculations, layers and internal navigation.
 mod calculations;
 mod layers;
+mod links;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value, json};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet, hash_map::Entry},
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
 };
 
 use crate::{assembly::inspect_metadata_cancellable, pages::PagePlan};
+
+/// Absent entries and references to missing objects both read as PDF null.
+static NULL: Value = Value::Null;
 
 #[derive(Default, PartialEq, Eq)]
 pub(crate) struct CatalogAttachments {
@@ -37,6 +41,7 @@ pub(crate) struct PageMetadata {
     replacement_labels: Vec<(usize, PageLabel)>,
     calculations: calculations::FormCalculations,
     layers: layers::Layers,
+    removed_links: usize,
 }
 
 struct PageLinks {
@@ -75,6 +80,7 @@ pub(crate) struct PageLabel {
 
 pub(crate) fn inspect_sources(
     paths: &[PathBuf],
+    scratch: &Path,
     plan: &PagePlan,
     preserve_catalog: bool,
     cancel: Option<&AtomicBool>,
@@ -87,8 +93,31 @@ pub(crate) fn inspect_sources(
         if index != 0 && !used_sources.contains(&index) {
             continue;
         }
-        let document = inspect_metadata_cancellable(path, cancel)?;
+        let mut document = inspect_metadata_cancellable(path, cancel)?;
         refuse_xfa(&document)?;
+        let primary = index == 0 && preserve_catalog;
+        let scope = links::Scope {
+            selected: plan
+                .pages()
+                .iter()
+                .filter(|page| page.source == index)
+                .map(|page| page.page)
+                .collect(),
+            // Navigation to a replaced page follows its replacement.
+            kept: plan
+                .pages()
+                .iter()
+                .flat_map(|page| {
+                    [
+                        (page.source == index).then_some(page.page),
+                        page.primary_origin.filter(|_| primary),
+                    ]
+                })
+                .flatten()
+                .collect(),
+            preserve_catalog: primary,
+        };
+        retained.removed_links += links::normalize(path, scratch, &mut document, &scope, cancel)?;
         if used_sources.contains(&index) || (index == 0 && preserve_catalog) {
             retained.layers.capture(
                 &document,
@@ -208,6 +237,7 @@ fn is_reference(text: &str) -> bool {
 struct Graph<'a> {
     objects: &'a Value,
     catalog: &'a Value,
+    names: Option<HashMap<&'a str, &'a Value>>,
     remaining: usize,
     cancel: Option<&'a AtomicBool>,
 }
@@ -216,6 +246,7 @@ impl<'a> Graph<'a> {
         Ok(Self {
             objects: &document["qpdf"][1],
             catalog: catalog(document)?,
+            names: None,
             remaining: 1_000_000,
             cancel,
         })
@@ -236,10 +267,11 @@ impl<'a> Graph<'a> {
             let Some(reference) = value.as_str().filter(|text| is_reference(text)) else {
                 return Ok(value);
             };
-            value = self
-                .objects
-                .get(format!("obj:{reference}"))
-                .and_then(|record| record.get("value"))
+            let Some(record) = self.objects.get(format!("obj:{reference}")) else {
+                return Ok(&NULL);
+            };
+            value = record
+                .get("value")
                 .context("Unresolved page-link metadata reference")?;
         }
         bail!("Page-link reference exceeds 16 levels")
@@ -348,36 +380,47 @@ impl<'a> Graph<'a> {
         }
         Ok(files)
     }
-    fn named(&mut self, tree: &'a Value, name: &str, depth: usize) -> Result<Option<&'a Value>> {
+    fn index_names(
+        &mut self,
+        tree: &'a Value,
+        names: &mut HashMap<&'a str, &'a Value>,
+        depth: usize,
+    ) -> Result<()> {
         self.step(depth)?;
         let tree = self.resolve(tree)?;
-        if let Some(values) = tree.get("/Names") {
-            let values = self
-                .resolve(values)?
-                .as_array()
-                .context("Invalid destination names")?;
+        if let Some(values) = self.resolve(&tree["/Names"])?.as_array() {
             let (pairs, remainder) = values.as_chunks::<2>();
             ensure!(remainder.is_empty(), "Invalid destination name pairs");
             for pair in pairs {
                 self.step(depth)?;
-                if self.resolve(&pair[0])?.as_str() == Some(name) {
-                    return Ok(Some(&pair[1]));
+                if let Some(name) = self.resolve(&pair[0])?.as_str() {
+                    names.entry(name).or_insert(&pair[1]);
                 }
             }
         }
-        if let Some(kids) = tree.get("/Kids") {
-            let kids = self
-                .resolve(kids)?
-                .as_array()
-                .context("Invalid destination tree children")?;
+        if let Some(kids) = self.resolve(&tree["/Kids"])?.as_array() {
             for child in kids {
-                if let Some(destination) = self.named(child, name, depth + 1)? {
-                    return Ok(Some(destination));
-                }
+                self.index_names(child, names, depth + 1)?;
             }
         }
-        Ok(None)
+        Ok(())
     }
+    /// Look a name up once per document: long reports can hold thousands of
+    /// links into an equally long name tree.
+    fn named(&mut self, name: &str) -> Result<Option<&'a Value>> {
+        if self.names.is_none() {
+            let mut names = HashMap::new();
+            let catalog = self.resolve(&self.catalog["/Names"])?;
+            self.index_names(&catalog["/Dests"], &mut names, 0)?;
+            self.names = Some(names);
+        }
+        Ok(self
+            .names
+            .as_ref()
+            .and_then(|names| names.get(name).copied()))
+    }
+    /// Follow a destination to its explicit array. A name that this document
+    /// does not define was already broken in the source and reads as null.
     fn destination(
         &mut self,
         value: &'a Value,
@@ -392,15 +435,14 @@ impl<'a> Graph<'a> {
         if let Some(destination) = value.get("/D") {
             return self.destination(destination, depth + 1, primary_catalog);
         }
-        let name = value
-            .as_str()
-            .context("Unsupported local page-link destination")?;
+        let Some(name) = value.as_str() else {
+            return Ok(&NULL);
+        };
         // A secondary link may match a name in the output catalog while pointing
         // to a different page than it did in its own document.
-        ensure!(
-            primary_catalog,
-            "Named page link requires its source catalog"
-        );
+        if !primary_catalog {
+            return Ok(&NULL);
+        }
         // Old catalog /Dests uses PDF name keys; name-tree keys are PDF strings.
         let legacy_key = if name.starts_with('/') {
             name.to_owned()
@@ -416,16 +458,10 @@ impl<'a> Graph<'a> {
             }
         }
         let lookup = name.strip_prefix('/').map(|text| format!("u:{text}"));
-        if let Some(names) = self.catalog.get("/Names") {
-            let names = self.resolve(names)?;
-            if let Some(tree) = names.get("/Dests")
-                && let Some(target) =
-                    self.named(tree, lookup.as_deref().unwrap_or(name), depth + 1)?
-            {
-                return self.destination(target, depth + 1, primary_catalog);
-            }
+        match self.named(lookup.as_deref().unwrap_or(name))? {
+            Some(target) => self.destination(target, depth + 1, primary_catalog),
+            None => Ok(&NULL),
         }
-        bail!("Retained page link has an unresolved named destination")
     }
     fn action(
         &mut self,
@@ -442,10 +478,13 @@ impl<'a> Graph<'a> {
             }
             return Ok(());
         }
+        if value.is_null() {
+            return Ok(());
+        }
         let action = value.as_object().context("Unsupported page-link action")?;
         if action.get("/S").and_then(Value::as_str) == Some("/GoTo") {
             visit(self.destination(
-                action.get("/D").context("Missing local link target")?,
+                action.get("/D").unwrap_or(&NULL),
                 depth + 1,
                 primary_catalog,
             )?)?;
@@ -496,6 +535,9 @@ impl<'a> Graph<'a> {
         {
             self.step(0)?;
             let annotation = self.resolve(annotation)?;
+            if annotation.is_null() {
+                continue;
+            }
             ensure!(annotation.is_object(), "Invalid page annotation dictionary");
             let mut ordinal = 0;
             let mut visit_destination = |destination| {
@@ -795,44 +837,26 @@ impl PageMetadata {
                     !pages.contains(current),
                     "Internal navigation points to a different retained page"
                 );
-                let key = std::ptr::from_ref(destination);
-                ensure!(
-                    repairs
-                        .insert(key, expected)
-                        .is_none_or(|other| other == expected),
-                    "Shared navigation has conflicting replacements"
-                );
+                let mut repaired = destination.clone();
+                repaired[0] = json!(expected);
+                match repairs.entry(std::ptr::from_ref(destination)) {
+                    Entry::Vacant(entry) => {
+                        entry.insert(repaired);
+                    }
+                    Entry::Occupied(entry) => ensure!(
+                        *entry.get() == repaired,
+                        "Shared navigation has conflicting replacements"
+                    ),
+                }
             }
             Ok(())
         })?;
-        if repairs.is_empty() {
-            return Ok(Map::new());
-        }
+        patch_object_table(document, repairs, cancel)
+    }
 
-        // The same destination may be reached through several named links.
-        // Identify the borrowed JSON array itself so we change just that value,
-        // including arrays inside indirect actions or the catalog name tree.
-        let table = document["qpdf"][1]
-            .as_object()
-            .context("Missing PDF object table")?;
-        let mut changes = Map::new();
-        for (key, record) in table {
-            crate::background_jobs::check_cancelled(cancel)?;
-            if let Some(patch) = record
-                .get("value")
-                .and_then(|value| patch_destinations(value, &mut repairs))
-            {
-                changes.insert(key.clone(), json!({"value": patch}));
-            }
-            if repairs.is_empty() {
-                break;
-            }
-        }
-        ensure!(
-            repairs.is_empty(),
-            "Could not locate assembled navigation destination"
-        );
-        Ok(changes)
+    /// Links and opening views left out because their page is not in the copy.
+    pub(crate) fn removed_links(&self) -> usize {
+        self.removed_links
     }
 
     pub(crate) fn restore(
@@ -963,24 +987,53 @@ fn page_label_tree(labels: &[PageLabel]) -> Value {
     json!({"/Nums":numbers})
 }
 
-fn patch_destinations(value: &Value, repairs: &mut HashMap<*const Value, &str>) -> Option<Value> {
-    if let Some(target) = repairs.remove(&std::ptr::from_ref(value)) {
-        let mut copy = value.clone();
-        copy[0] = json!(target);
-        return Some(copy);
+/// Replace borrowed JSON values wherever they sit in the PDF object table.
+/// A value can be shared by several links or nested in an indirect action or
+/// the catalog name tree, so identify the value itself and change only that.
+fn patch_object_table(
+    document: &Value,
+    mut replacements: HashMap<*const Value, Value>,
+    cancel: Option<&AtomicBool>,
+) -> Result<Map<String, Value>> {
+    let mut changes = Map::new();
+    let table = document["qpdf"][1]
+        .as_object()
+        .context("Missing PDF object table")?;
+    for (key, record) in table {
+        if replacements.is_empty() {
+            break;
+        }
+        crate::background_jobs::check_cancelled(cancel)?;
+        if let Some(patch) = record
+            .get("value")
+            .and_then(|value| patch_values(value, &mut replacements))
+        {
+            changes.insert(key.clone(), json!({"value": patch}));
+        }
+    }
+    ensure!(
+        replacements.is_empty(),
+        "Could not locate assembled navigation destination"
+    );
+    Ok(changes)
+}
+
+fn patch_values(value: &Value, replacements: &mut HashMap<*const Value, Value>) -> Option<Value> {
+    if let Some(replacement) = replacements.remove(&std::ptr::from_ref(value)) {
+        return Some(replacement);
     }
     let mut patched = None;
     match value {
         Value::Array(values) => {
             for (index, child) in values.iter().enumerate() {
-                if let Some(new) = patch_destinations(child, repairs) {
+                if let Some(new) = patch_values(child, replacements) {
                     patched.get_or_insert_with(|| value.clone())[index] = new;
                 }
             }
         }
         Value::Object(values) => {
             for (key, child) in values {
-                if let Some(new) = patch_destinations(child, repairs) {
+                if let Some(new) = patch_values(child, replacements) {
                     patched.get_or_insert_with(|| value.clone())[key] = new;
                 }
             }

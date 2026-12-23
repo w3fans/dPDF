@@ -281,10 +281,10 @@ operation without closing the primary tab or replacing an existing output. Each
 input is snapshotted once and retained across retries. Additional snapshots have
 a 256-MiB operation budget, including ciphertext plus plaintext while unlocking.
 CLI page assembly remains noninteractive; open/extract a suitable copy first.
-Page operations refuse edits that would discard catalog attachments or leave a
-retained internal link without its intended catalog or a page in the output.
-Named links that need a secondary or discarded catalog, catalog attachments
-from secondary inputs or extraction, and XFA forms require a different workflow.
+Page operations keep internal links whose pages are in the output, including
+named links from merged or extracted documents. Links to pages that are left out
+are removed, and the app reports how many. Edits that would discard catalog
+attachments, including those of secondary inputs, or XFA forms are refused.
 The app reports the reason and leaves the original and existing output intact.
 Other page edits retain the primary catalog and its attachment inventory.
 Complex form and annotation compatibility remains under qualification.

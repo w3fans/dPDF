@@ -206,6 +206,60 @@ def check_calculated_forms(binary, qpdf, env, root, sample, corpus, clean):
         print(f'PASS: calculated form {operation} retains field pages, actions and calculation order', flush=True)
 
 
+def check_missing_targets(binary, qpdf, env, root, sample, corpus, clean):
+    """Links already broken, or opening a page left out, must not block an edit."""
+    def write(name, catalog, annotation, extra=()):
+        path = root / name
+        objects = [b'<< /Type /Catalog /Pages 2 0 R ' + catalog + b' >>',
+                   b'<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>']
+        for annotations in (b'/Annots [5 0 R]', b''):
+            objects.append(b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> ' + annotations + b' >>')
+        objects.append(b'<< /Type /Annot /Subtype /Link /Rect [0 0 50 50] ' + annotation + b' >>')
+        path.write_bytes(sample.write_pdf(objects + list(extra)))
+        return path
+
+    def annotation(path):
+        data = json.loads(subprocess.check_output([qpdf, '--json', '--json-stream-data=none', str(path)], timeout=30))
+        objects = data['qpdf'][1]
+        values = [record['value'] for record in objects.values() if isinstance(record.get('value'), dict)]
+        catalog = next(value for value in values if value.get('/Type') == '/Catalog')
+        return catalog, next(value for value in values if value.get('/Subtype') == '/Link'), [page['object'] for page in data['pages']]
+
+    names = b'/Names << /Dests << /Kids [6 0 R] >> >>'
+    tree = [b'<< /Limits [(target) (target)] /Names [(target) << /D [4 0 R /XYZ 10 20 null] >>] >>']
+    chained = b'/A << /S /GoTo /D [4 0 R /Fit] /Next << /S /URI /URI (https://example.invalid/) >> >>'
+    cases = [
+        ('broken name', b'', b'/Dest (absent)', (), 'reorder', '2,1', False),
+        ('missing object', b'', b'/Dest [99 0 R /Fit]', (), 'reorder', '2,1', False),
+        ('removed page', b'/OpenAction [4 0 R /Fit]', b'/A << /S /GoTo /D (target) >>', (), 'remove', '2', False),
+        ('named action', names, b'/A << /S /GoTo /D (target) >>', tree, 'extract', '2,1', True),
+        ('page number', b'', b'/Dest [1 /Fit]', (), 'extract', '1-2', True),
+        ('following action', b'', chained, (), 'extract', '1', False),
+    ]
+    destination = root / 'missing-target-output.pdf'
+    for name, catalog, link, extra, operation, pages, kept in cases:
+        source = write(f'{name}.pdf', catalog, link, extra)
+        before = corpus.digest(source)
+        result = subprocess.run([binary, '--assemble', operation, str(source), str(destination), pages, ''],
+                                env=env, capture_output=True, timeout=90)
+        assert result.returncode == 0, (name, result.stderr)
+        subprocess.run([qpdf, '--check', str(destination)], capture_output=True, check=True, timeout=30)
+        assert corpus.digest(source) == before, 'Page edit changed its source'
+        root_object, output, references = annotation(destination)
+        assert (b'removed' in result.stderr) != kept, (name, result.stderr)
+        if kept:
+            target = output.get('/Dest') or output['/A']['/D']
+            assert target[0] == references[pages.startswith('1')], (name, output)
+            if name == 'named action':
+                assert target[1:] == ['/XYZ', 10, 20, None], output
+        elif name == 'following action':
+            assert output['/A']['/S'] == '/URI', output
+        else:
+            assert '/Dest' not in output and '/A' not in output, (name, output)
+        assert name != 'removed page' or '/OpenAction' not in root_object, root_object
+        print(f'PASS: {name} link stays correct or is reported as removed', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary', type=Path, required=True)
@@ -215,8 +269,7 @@ def main():
     binary, pdfium, qpdf = (str(path.resolve()) for path in (args.binary, args.pdfium, args.qpdf))
     corpus = module('metadata_corpus', 'reproduce-page-metadata.py')
     sample = module('sample', 'make-sample.py')
-    refused = {('named-link', 'merge'), ('named-link', 'extract'), ('direct-link', 'extract'),
-               ('attachment', 'merge'), ('attachment', 'extract'),
+    refused = {('attachment', 'merge'), ('attachment', 'extract'),
                ('associated-file', 'merge'), ('associated-file', 'extract')}
     roman, decimal = {'/S': '/r', '/St': 1}, {'/S': '/D', '/St': 10}
     retained_labels = {'replace': [(0, roman), (1, decimal)], 'insert': [(0, roman), (2, decimal)],
@@ -257,11 +310,15 @@ def main():
                 subprocess.run([qpdf, '--check', str(destination)], capture_output=True, check=True, timeout=30)
                 metadata = corpus.inspect(qpdf, destination)
                 assert metadata['pages'] == {'replace': 2, 'insert': 3, 'merge': 3, 'extract': 1, 'reorder': 2}[operation]
-                assert all(link['target_is_output_page'] for link in metadata['links']), 'Published unresolved page link'
+                assert all(link['target_is_output_page'] or not link['has_destination']
+                           for link in metadata['links']), 'Published unresolved page link'
                 if kind in ('named-link', 'direct-link'):
-                    assert len(metadata['links']) == 1
-                    target_page = {'replace': 2, 'insert': 3, 'merge': 3, 'reorder': 1}[operation]
-                    assert metadata['links'][0]['target_page'] == target_page
+                    # Page 1 links to page 2, which an extract of page 1 leaves out.
+                    removed = b'1 link to a missing page was removed' in result.stderr
+                    assert removed == (operation == 'extract'), result.stderr
+                    target_page = {'replace': 2, 'insert': 3, 'merge': 3, 'reorder': 1}.get(operation)
+                    assert [link['target_page'] for link in metadata['links']] == [target_page]
+                    assert metadata['annotations'] == ['/Link']
                 retained_page = 2 if operation in ('merge', 'reorder') else 1
                 if kind == 'annotation':
                     assert metadata['annotations'] == ['/Text']
@@ -313,12 +370,13 @@ def main():
         secondary.write_bytes(corpus.fixture(sample, 'named-link'))
         destination.write_bytes(sample.make_pdf(1))
         before = {path: corpus.digest(path) for path in (primary, secondary, destination)}
-        result = subprocess.run([binary, '--assemble', 'merge', str(primary), str(destination), '', '', str(secondary)],
-                                env=env, capture_output=True, timeout=90)
-        assert result.returncode != 0 and b'Named page link requires its source catalog' in result.stderr, (
-            'A secondary link reused a name from the primary catalog')
-        assert all(corpus.digest(path) == digest for path, digest in before.items()), 'Refused merge changed an input/output'
+        subprocess.run([binary, '--assemble', 'merge', str(primary), str(destination), '', '', str(secondary)],
+                       env=env, capture_output=True, check=True, timeout=90)
+        assert all(corpus.digest(path) == before[path] for path in (primary, secondary)), 'Merge changed an input'
+        assert [link['target_page'] for link in corpus.inspect(qpdf, destination)['links']] == [2, 4], (
+            'A secondary link followed the same name in the primary catalog')
         print('PASS: a same-name destination in the primary catalog cannot redirect a secondary page link', flush=True)
+        check_missing_targets(binary, qpdf, env, root, sample, corpus, clean)
         check_calculated_forms(binary, qpdf, env, root, sample, corpus, clean)
         check_layers(binary, qpdf, env, root, sample, clean)
 

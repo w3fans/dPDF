@@ -122,6 +122,7 @@ impl StagedExport {
         Ok(ExportResult {
             path: self.destination,
             pages: self.pages,
+            removed_links: 0,
         })
     }
 }
@@ -129,6 +130,18 @@ impl StagedExport {
 pub struct ExportResult {
     pub path: PathBuf,
     pub pages: usize,
+    /// Links left out because the page they opened is not in the output.
+    pub removed_links: usize,
+}
+
+impl ExportResult {
+    pub fn removed_links_note(&self) -> Option<String> {
+        match self.removed_links {
+            0 => None,
+            1 => Some("1 link to a missing page was removed".into()),
+            count => Some(format!("{count} links to missing pages were removed")),
+        }
+    }
 }
 
 pub(crate) fn qpdf_executable() -> PathBuf {
@@ -601,6 +614,7 @@ fn export_plan_inner(
     let mut metadata = if check_page_metadata {
         Some(crate::page_compatibility::inspect_sources(
             &snapshots,
+            scratch.path(),
             &plan,
             preserve_catalog,
             cancel,
@@ -664,6 +678,9 @@ fn export_plan_inner(
     if page_count_cancellable(&executable, &temporary, cancel)? != plan.pages().len() {
         bail!("Assembled PDF has an unexpected page count");
     }
+    let removed_links = metadata
+        .as_ref()
+        .map_or(0, crate::page_compatibility::PageMetadata::removed_links);
     if let Some(metadata) = metadata {
         let assembled = inspect_metadata_cancellable(&temporary, cancel)?;
         if check_page_metadata {
@@ -692,6 +709,7 @@ fn export_plan_inner(
     Ok(ExportResult {
         path: destination,
         pages: plan.pages().len(),
+        removed_links,
     })
 }
 
