@@ -129,6 +129,8 @@ if [[ "${1:-}" == checkpoint || "${1:-}" == publish-release || "${1:-}" == publi
     flock -w 60 9
     created_lease=0
     cleanup() {
+        # Finishing a release lease requires this controller's lock to be free.
+        exec 9>&-
         if [[ "$created_lease" == 1 ]]; then "$standard/tools/lease-adapter.sh" finish "$agent" "$PWD"; fi
     }
     trap cleanup EXIT
@@ -136,6 +138,14 @@ if [[ "${1:-}" == checkpoint || "${1:-}" == publish-release || "${1:-}" == publi
         "$standard/tools/lease-adapter.sh" start "$agent" 'Checkpoint synchronized dPDF source to owner GitHub repository' "$PWD"
         created_lease=1
         "$standard/tools/lease-adapter.sh" claim-baseline "$agent" 'Owner-authorized source snapshot synchronized through standard rsyn; no competing lease' "$PWD"
+    fi
+    lease_class="$(awk -F '\t' '$1 == "operation_class" { print $2; exit }' ".agents/runtime/$agent.lease" 2>/dev/null || true)"
+    if [[ "$operation" != checkpoint && "$lease_class" != release ]]; then
+        # 0rig authorizes release-check only for release leases: promote this
+        # agent's development lease once (fenced, new generation) as documented.
+        ORIG_LEASE_GENERATION="$("$standard/tools/lease-adapter.sh" promote-release "$agent" "$PWD" | tail -n 1)"
+        [[ -n "$ORIG_LEASE_GENERATION" ]] || { echo 'Release lease promotion returned no generation.' >&2; exit 2; }
+        export ORIG_LEASE_GENERATION
     fi
     "$standard/tools/lease-adapter.sh" release-check "$agent" "$PWD"
     git fetch origin
