@@ -262,9 +262,14 @@ class Recovery(unittest.TestCase):
                 (root / name).mkdir(parents=True)
             adapter = Path(__file__).resolve().parents[2] / 'release.sh'
             (root / 'release.sh').write_bytes(adapter.read_bytes())
-            for name in ('.agents/validate', 'standard/tools/lease-adapter.sh'):
-                path = root / name
-                path.write_text('#!/bin/sh\nexit 0\n')
+            (root / '.agents/validate').write_text('#!/bin/sh\nexit 0\n')
+            lease = root / 'standard/tools/lease-adapter.sh'
+            lease.write_text(
+                '#!/bin/sh\nstate=free\n'
+                'flock -n .agents/runtime/release.lock true || state=held\n'
+                'echo "lease $1 ${ORIG_LEASE_GENERATION:-none} $state" >> "$COMMAND_LOG"\n'
+                'if [ "$1" = promote-release ]; then echo f00dfeed; fi\nexit 0\n')
+            for path in (root / '.agents/validate', lease):
                 path.chmod(0o700)
             (root / '.config/dpdf/publication.env').write_text('# fixture only\n')
             (root / 'scripts/release-version.py').write_text(
@@ -299,7 +304,10 @@ esac
                                     env=env, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(log.read_text().splitlines(),
-                             ['push', 'handoff deliver --tag v0.1.53'])
+                             ['lease start none held', 'lease claim-baseline none held',
+                              'lease promote-release none held', 'lease release-check f00dfeed held',
+                              'push', 'handoff deliver --tag v0.1.53',
+                              'lease finish f00dfeed free'])
             self.assertIn('TAGGED v0.1.53; PUBLICATION_QUEUED', result.stdout)
 
     def test_create_verify_then_existing_without_duplicate(self):

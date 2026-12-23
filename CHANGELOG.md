@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Promote the release controller's own lease to a release lease before the release guard, and release its lock before finishing, so publishing works with the current 0rig lease rules.
+
 ## 0.1.73 - 2026-12-22 - Development preview
 
 - Keep private workstation names out of the owner checklist.
