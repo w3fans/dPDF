@@ -1,6 +1,6 @@
 {
   "current_jobs": {
-    "total_count": 4,
+    "total_count": 6,
     "jobs": [
       {
         "id": 158605345243,
@@ -81,11 +81,11 @@
         "head_sha": "607b9e651a62a93a98e040f046062756c7e44bbe",
         "url": "https://api.github.com/repos/w3fans/dPDF/actions/jobs/158605497603",
         "html_url": "https://github.com/w3fans/dPDF/actions/runs/51339058237/job/158605497603",
-        "status": "in_progress",
-        "conclusion": null,
+        "status": "completed",
+        "conclusion": "success",
         "created_at": "2026-12-23T13:04:05Z",
         "started_at": "2026-12-23T13:04:19Z",
-        "completed_at": null,
+        "completed_at": "2026-12-23T13:04:26Z",
         "name": "hosted / announce",
         "steps": [
           {
@@ -106,19 +106,27 @@
           },
           {
             "name": "Publish queued receipt before waiting for Windows",
-            "status": "in_progress",
-            "conclusion": null,
+            "status": "completed",
+            "conclusion": "success",
             "number": 3,
             "started_at": "2026-12-23T13:04:21Z",
-            "completed_at": null
+            "completed_at": "2026-12-23T13:04:25Z"
           },
           {
             "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-            "status": "pending",
-            "conclusion": null,
+            "status": "completed",
+            "conclusion": "success",
             "number": 6,
-            "started_at": null,
-            "completed_at": null
+            "started_at": "2026-12-23T13:04:25Z",
+            "completed_at": "2026-12-23T13:04:25Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-23T13:04:25Z",
+            "completed_at": "2026-12-23T13:04:25Z"
           }
         ],
         "check_run_url": "https://api.github.com/repos/w3fans/dPDF/check-runs/158605497603",
@@ -179,6 +187,198 @@
         "runner_name": null,
         "runner_group_id": null,
         "runner_group_name": null
+      },
+      {
+        "id": 158605730824,
+        "run_id": 51339058237,
+        "workflow_name": "Native Windows validation",
+        "head_branch": "main",
+        "run_url": "https://api.github.com/repos/w3fans/dPDF/actions/runs/51339058237",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOVnGPb88AAAAk7aNkCA",
+        "head_sha": "607b9e651a62a93a98e040f046062756c7e44bbe",
+        "url": "https://api.github.com/repos/w3fans/dPDF/actions/jobs/158605730824",
+        "html_url": "https://github.com/w3fans/dPDF/actions/runs/51339058237/job/158605730824",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-23T13:04:26Z",
+        "started_at": "2026-12-23T13:04:30Z",
+        "completed_at": "2026-12-23T13:15:21Z",
+        "name": "hosted / validate",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-23T13:04:31Z",
+            "completed_at": "2026-12-23T13:04:32Z"
+          },
+          {
+            "name": "Checkout validation harness",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-23T13:04:32Z",
+            "completed_at": "2026-12-23T13:04:40Z"
+          },
+          {
+            "name": "Checkout exact source commit",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-23T13:04:40Z",
+            "completed_at": "2026-12-23T13:04:46Z"
+          },
+          {
+            "name": "Restore hosted native build cache",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-23T13:04:46Z",
+            "completed_at": "2026-12-23T13:05:16Z"
+          },
+          {
+            "name": "Native bounded Windows checks",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-23T13:05:16Z",
+            "completed_at": "2026-12-23T13:14:46Z"
+          },
+          {
+            "name": "Stage tested executable for tag packaging",
+            "status": "completed",
+            "conclusion": "skipped",
+            "number": 6,
+            "started_at": "2026-12-23T13:14:46Z",
+            "completed_at": "2026-12-23T13:14:46Z"
+          },
+          {
+            "name": "Transfer installer input separately from the public diagnostic report",
+            "status": "completed",
+            "conclusion": "skipped",
+            "number": 7,
+            "started_at": "2026-12-23T13:14:46Z",
+            "completed_at": "2026-12-23T13:14:46Z"
+          },
+          {
+            "name": "Retain hosted native build cache",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-23T13:14:46Z",
+            "completed_at": "2026-12-23T13:15:13Z"
+          },
+          {
+            "name": "Upload report and per-suite logs",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-23T13:15:13Z",
+            "completed_at": "2026-12-23T13:15:14Z"
+          },
+          {
+            "name": "Post Checkout exact source commit",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 17,
+            "started_at": "2026-12-23T13:15:14Z",
+            "completed_at": "2026-12-23T13:15:16Z"
+          },
+          {
+            "name": "Post Checkout validation harness",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 18,
+            "started_at": "2026-12-23T13:15:16Z",
+            "completed_at": "2026-12-23T13:15:18Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 19,
+            "started_at": "2026-12-23T13:15:18Z",
+            "completed_at": "2026-12-23T13:15:18Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/w3fans/dPDF/check-runs/158605730824",
+        "labels": [
+          "windows-latest"
+        ],
+        "runner_id": 1000007777,
+        "runner_name": "GitHub Actions 1000007777",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 158613098750,
+        "run_id": 51339058237,
+        "workflow_name": "Native Windows validation",
+        "head_branch": "main",
+        "run_url": "https://api.github.com/repos/w3fans/dPDF/actions/runs/51339058237",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOVnGPb88AAAAk7hPQ_g",
+        "head_sha": "607b9e651a62a93a98e040f046062756c7e44bbe",
+        "url": "https://api.github.com/repos/w3fans/dPDF/actions/jobs/158613098750",
+        "html_url": "https://github.com/w3fans/dPDF/actions/runs/51339058237/job/158613098750",
+        "status": "in_progress",
+        "conclusion": null,
+        "created_at": "2026-12-23T13:15:21Z",
+        "started_at": "2026-12-23T13:15:29Z",
+        "completed_at": null,
+        "name": "hosted / publish",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-23T13:15:30Z",
+            "completed_at": "2026-12-23T13:15:31Z"
+          },
+          {
+            "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-23T13:15:31Z",
+            "completed_at": "2026-12-23T13:15:32Z"
+          },
+          {
+            "name": "Run actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-23T13:15:32Z",
+            "completed_at": "2026-12-23T13:15:34Z"
+          },
+          {
+            "name": "Attach summary and publish diagnostics branch",
+            "status": "in_progress",
+            "conclusion": null,
+            "number": 4,
+            "started_at": "2026-12-23T13:15:34Z",
+            "completed_at": null
+          },
+          {
+            "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+            "status": "pending",
+            "conclusion": null,
+            "number": 8,
+            "started_at": null,
+            "completed_at": null
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/w3fans/dPDF/check-runs/158613098750",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000007778,
+        "runner_name": "GitHub Actions 1000007778",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
       }
     ]
   },
@@ -204,7 +404,7 @@
         "html_url": "https://github.com/w3fans/dPDF/actions/runs/51339058237",
         "pull_requests": [],
         "created_at": "2026-12-23T13:03:50Z",
-        "updated_at": "2026-12-23T13:04:19Z",
+        "updated_at": "2026-12-23T13:15:30Z",
         "actor": {
           "login": "w3fans",
           "id": 128293621,
