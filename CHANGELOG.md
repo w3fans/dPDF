@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Let the RPM publication test accept the current release channel instead of assuming a development preview.
+
+- Start the release controller's lease before taking the release lock; 0rig refuses to start a lease while that lock is held, which stopped every patch and stable publish.
+
 ## 0.2.0 - 2026-12-23 - Stable
 
 - First stable dPDF reader for Fedora 44/45 and Windows: fast opening of large and office PDFs, tabs, search and copy, zoom/rotate/facing layouts, password-protected files, exact Save As copies, draft recovery and native printing.

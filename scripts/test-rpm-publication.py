@@ -189,7 +189,8 @@ class Publication(unittest.TestCase):
 
     def test_selected_gpl_text_is_required_without_private_release_controller(self):
         source = Path(__file__).resolve().parent.parent
-        notes = json.loads((source / 'release.json').read_text())['notes']
+        manifest = json.loads((source / 'release.json').read_text())
+        notes = manifest['notes']
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for relative in ('Cargo.toml', 'Cargo.lock', 'release.json', 'README.md', 'CHANGELOG.md',
@@ -203,7 +204,7 @@ class Publication(unittest.TestCase):
                     release_adapter.verify()
                 relative = 'packaging/licenses/slint/GPL-3.0-only.txt'
                 shutil.copy2(source / relative, root / relative)
-                self.assertEqual(release_adapter.verify()['channel'], 'development-preview')
+                self.assertEqual(release_adapter.verify()['channel'], manifest['channel'])
 
     def test_engine_sources_require_pinned_upstream_and_confined_paths(self):
         component = dict(path='third_party/example', url='https://pdfium.googlesource.com/pdfium', revision='a' * 40)

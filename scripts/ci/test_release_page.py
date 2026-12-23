@@ -267,6 +267,8 @@ class Recovery(unittest.TestCase):
             lease.write_text(
                 '#!/bin/sh\nstate=free\n'
                 'flock -n .agents/runtime/release.lock true || state=held\n'
+                # Like 0rig, refuse to start or finish while a controller holds the lock.
+                'case "$1:$state" in start:held|finish:held) echo "lease $1 refused" >> "$COMMAND_LOG"; exit 1 ;; esac\n'
                 'echo "lease $1 ${ORIG_LEASE_GENERATION:-none} $state" >> "$COMMAND_LOG"\n'
                 'if [ "$1" = promote-release ]; then echo f00dfeed; fi\nexit 0\n')
             for path in (root / '.agents/validate', lease):
@@ -304,7 +306,7 @@ esac
                                     env=env, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(log.read_text().splitlines(),
-                             ['lease start none held', 'lease claim-baseline none held',
+                             ['lease start none free', 'lease claim-baseline none free',
                               'lease promote-release none held', 'lease release-check f00dfeed held',
                               'push', 'handoff deliver --tag v0.1.53',
                               'lease finish f00dfeed free'])
