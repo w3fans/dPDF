@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2 - 2026-12-23 - Stable
+
 - Publish the page editing, PDF link and keyboard changes of 0.2.1 for Fedora. The 0.2.1 packages were held back by the publication check.
 
 - Keep a refused release from blocking Fedora packages of later versions.
