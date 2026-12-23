@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.1 - 2026-12-23 - Stable
+
 - Click links inside a PDF to jump to their page or open a web or email address. Alt+Left returns to where you were.
 
 - Read with the keyboard: arrows scroll, Space and Shift+Space move by a screen, Home and End go to the first and last page.
