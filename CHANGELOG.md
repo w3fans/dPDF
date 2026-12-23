@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Publish the page editing, PDF link and keyboard changes of 0.2.1 for Fedora. The 0.2.1 packages were held back by the publication check.
+
+- Keep a refused release from blocking Fedora packages of later versions.
+
 ## 0.2.1 - 2026-12-23 - Stable
 
 - Click links inside a PDF to jump to their page or open a web or email address. Alt+Left returns to where you were.

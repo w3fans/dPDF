@@ -43,6 +43,23 @@ class Publication(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'cleanliness'):
                 local_copr.source_checkout(args, 'v0.1.46')
 
+    def test_only_recorded_privacy_findings_refuse_a_tag(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'scripts').mkdir()
+            checker, report = root / 'scripts/check-public-export.py', root / 'report.json'
+            write = "import sys; open(sys.argv[sys.argv.index('--report') + 1], 'w').write('{\"findings\": %s}'); sys.exit(%d)"
+
+            def check(source):
+                checker.write_text(source)
+                return local_copr.privacy_approved(root, 'v0.2.1', root / 'patterns', report)
+
+            self.assertTrue(check(write % ('[]', 0)))
+            self.assertFalse(check(write % ('[1]', 1)))
+            # The finding above must not be reused by a check that crashed.
+            with self.assertRaisesRegex(ValueError, 'did not complete'):
+                check('raise SystemExit(1)')
+
     def test_receipt_and_checksum_changes_invalidate_completed_stamp(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
