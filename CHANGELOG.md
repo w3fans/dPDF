@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Let the RPM publication test accept the current release channel instead of assuming a development preview.
+
 - Start the release controller's lease before taking the release lock; 0rig refuses to start a lease while that lock is held, which stopped every patch and stable publish.
 
 ## 0.2.0 - 2026-12-23 - Stable
