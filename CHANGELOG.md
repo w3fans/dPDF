@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.73 - 2026-12-22 - Development preview
+
 - Keep private workstation names out of the owner checklist.
 
 - Record v0.2.0 readiness: real-document performance, replays of the December reader fixes, the Windows print decision, code-signing status and the owner checklist.
