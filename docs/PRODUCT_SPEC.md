@@ -66,7 +66,7 @@ professional styling; no oversized controls or excessive whitespace.
 | R-UI-3 | Sidebar sections: Pages/thumbnails, Bookmarks/outline, Review/remarks list, optional Signature/stamp library. |
 | R-UI-4 | Status bar: current page/total, zoom level, view mode, remarks visible/hidden, active revision/review context. |
 | R-UI-5 | Light and dark themes. |
-| R-UI-6 | Shortcuts: Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+P print, Ctrl+F search, Ctrl++ / Ctrl+- zoom, Ctrl+0 fit (convention chosen by the app), PgUp/PgDn pages, Ctrl+Tab next tab, F9 toggle sidebar. Comfortable for heavy desktop use. |
+| R-UI-6 | Shortcuts: Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+P print, Ctrl+F search, Ctrl++ / Ctrl+- zoom, Ctrl+0 fit (convention chosen by the app), PgUp/PgDn pages, arrows scroll, Space/Shift+Space screen, Home/End first/last page, Alt+Left back after a link, Ctrl+Tab next tab, F9 toggle sidebar. Comfortable for heavy desktop use. |
 
 ## 4. Reading and viewing (v0.2.0)
 

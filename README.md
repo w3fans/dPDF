@@ -110,7 +110,10 @@ Toolbar zoom and Ctrl++/Ctrl+- retain the reading point near the view center;
 enter a whole percentage from 10% to 600% in the zoom field and press Enter.
 Escape or leaving the field cancels an uncommitted percentage.
 Ctrl+wheel zooms around the pointer over a page; Ctrl+0 fits width. Fit Page, 100%, view rotation and layout
-controls are on the toolbar. F9 toggles the sidebar. The theme button switches
+controls are on the toolbar. F9 toggles the sidebar.
+Arrow keys scroll, Space and Shift+Space move by a screen, and Home and End go to
+the first and last page. Click a PDF link to follow it; Alt+Left returns. Web and
+email links open in the default application. The theme button switches
 light/dark. Ctrl+S or Ctrl+Shift+S opens Save As; this reader preview saves an exact
 copy of the bytes opened, without rewriting the PDF. View rotation is not saved.
 

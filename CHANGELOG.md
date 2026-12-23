@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Click links inside a PDF to jump to their page or open a web or email address. Alt+Left returns to where you were.
+
+- Read with the keyboard: arrows scroll, Space and Shift+Space move by a screen, Home and End go to the first and last page.
+
 - Ask for the password of a protected PDF chosen for page insert, replace or merge, with retry and cancel.
 
 - Keep links, bookmarks, page labels, the opening view, attachments, calculated-form order and layer visibility when editing pages or exporting marks. Refuse the edit, leaving the source and any existing output untouched, when attachments, calculations, layers or XFA form data would be lost.

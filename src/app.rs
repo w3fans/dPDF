@@ -1,3 +1,4 @@
+mod navigation;
 mod physical_smoke;
 mod raster_smoke;
 mod search_queue;
@@ -183,6 +184,7 @@ pub struct Application {
     printer_loading: bool,
     print_pending: bool,
     export_pending: bool,
+    navigation: navigation::Navigation,
     selection: Option<TextSelection>,
     selection_token: u64,
     selected_text: String,
@@ -1182,6 +1184,7 @@ impl Application {
             printer_loading: false,
             print_pending: false,
             export_pending: false,
+            navigation: navigation::Navigation::default(),
             selection: None,
             selection_token: 0,
             selected_text: String::new(),
@@ -1446,6 +1449,7 @@ impl Application {
         }
         let closed_active = index == self.active;
         let id = self.tabs[index].info.id;
+        self.navigation.forget_document(id);
         let first = self.passwords.front().map(|p| p.0);
         self.passwords.retain(|(target, _, _)| !matches!(target, PasswordTarget::PageInput(request) if request.id == id));
         if first != self.passwords.front().map(|p| p.0) {
@@ -1990,6 +1994,9 @@ impl Application {
             }
             return;
         }
+        if complete && self.click_link(ui, page, start, end) {
+            return;
+        }
         self.select_text(ui, page, start, end, complete);
     }
 
@@ -2235,6 +2242,7 @@ impl Application {
 
     fn request_visible(&mut self, ui: &Workspace) {
         self.request_visible_with_target(ui, None);
+        self.request_links();
     }
 
     fn request_visible_with_target(&mut self, ui: &Workspace, requested_page: Option<usize>) {
@@ -2844,6 +2852,7 @@ impl Application {
                         }
                     }
                 }
+                Event::Links(id, page, links) => self.navigation.loaded(id, page, links),
                 Event::SelectedText { id, token, text } => {
                     if token != self.selection_token
                         || !self.selection.as_ref().is_some_and(|s| s.document == id)
@@ -3941,6 +3950,9 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
             state.select_text(&window, page, (0.0, 0.0), (1.0, 1.0), true);
         }
     });
+    callback!(on_hover_page, |state, window, page, x, y| {
+        state.hover_link(&window, page.max(0) as usize, (x, y));
+    });
     callback!(on_copy_text, |state, window| {
         state.copy_text(&window);
     });
@@ -4011,6 +4023,7 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
                 let active = state.active;
                 state.close(&window, active);
             }
+            state.reading_key(&window, &action);
         }
     });
     callback!(on_viewport_scrolled, |state, window| {
