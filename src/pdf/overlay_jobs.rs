@@ -77,11 +77,13 @@ fn prepare(
 ) -> Result<Save> {
     let source = original.path.clone();
     let overlay = |original, placements: &[crate::overlay::Placement]| -> Result<_> {
-        let units = crate::pdf_units::from_metadata(
+        crate::overlay::prepare_with_metadata(
+            pdfium,
+            document,
+            original,
+            placements,
             metadata.context("Missing overlay metadata")?,
-            document.pages().len() as usize,
-        )?;
-        crate::overlay::prepare_with_units(pdfium, document, original, placements, &units)
+        )
     };
     let (review, overlays, destination) = match command {
         Command::ExportMarks {
@@ -165,9 +167,7 @@ pub(super) fn completed(
         return;
     };
     if !state.request.matches(&completion.ticket) {
-        let _ = responses.send(Event::ExportFinished(Err(
-            "Export cancelled before publication".into(),
-        )));
+        let _ = responses.send(Event::ExportFinished(Ok(None)));
         return;
     }
     let result = (|| -> Result<Option<crate::assembly::ExportResult>> {
@@ -209,9 +209,7 @@ pub(super) fn completed(
         Ok(None) => {}
         result => {
             let _ = responses.send(Event::ExportFinished(
-                result
-                    .and_then(|value| value.context("Missing prepared export result"))
-                    .map_err(|error| format!("{error:#}")),
+                result.map_err(|error| format!("{error:#}")),
             ));
         }
     }

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Ask for the password of a protected PDF chosen for page insert, replace or merge, with retry and cancel.
+
+- Keep links, bookmarks, page labels, the opening view, attachments, calculated-form order and layer visibility when editing pages or exporting marks. Refuse the edit, leaving the source and any existing output untouched, when any of these cannot be kept or when XFA form data would be lost.
+
+- Report cancelled page exports as cancelled and preserve prior output.
+
 - Let the RPM publication test accept the current release channel instead of assuming a development preview.
 
 - Start the release controller's lease before taking the release lock; 0rig refuses to start a lease while that lock is held, which stopped every patch and stable publish.
