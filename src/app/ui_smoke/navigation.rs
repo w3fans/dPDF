@@ -27,6 +27,22 @@ impl SmokeCheck {
     }
 
     fn click(&mut self, app: &Application, ui: &Workspace, x: f32, y: f32) -> anyhow::Result<()> {
+        let position = self.point_at(app, ui, x, y)?;
+        let button = PointerEventButton::Left;
+        self.pending_pointer.extend([
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ]);
+        Ok(())
+    }
+
+    fn point_at(
+        &mut self,
+        app: &Application,
+        ui: &Workspace,
+        x: f32,
+        y: f32,
+    ) -> anyhow::Result<slint::LogicalPosition> {
         // Settle the page tiles at the current scroll position first.
         let _ = ui.window().take_snapshot()?;
         let page = &app.layout.as_ref().expect("open document").pages[0];
@@ -34,13 +50,9 @@ impl SmokeCheck {
             ui.get_viewport_window_x() + ui.get_scroll_x() + page.x + x * page.width,
             ui.get_viewport_window_y() + ui.get_scroll_y() + page.y + y * page.height,
         );
-        let button = PointerEventButton::Left;
-        self.pending_pointer.extend([
-            WindowEvent::PointerMoved { position },
-            WindowEvent::PointerPressed { position, button },
-            WindowEvent::PointerReleased { position, button },
-        ]);
-        Ok(())
+        self.pending_pointer
+            .push(WindowEvent::PointerMoved { position });
+        Ok(position)
     }
 
     fn navigation_step(&mut self, app: &mut Application, ui: &Workspace) -> anyhow::Result<()> {
@@ -82,20 +94,22 @@ impl SmokeCheck {
             }
             6 if page == 0 && scroll > -1.0 && ready => {
                 println!("navigation: reading keys scroll by line, screen and document");
-                self.click(app, ui, 0.2, 0.05)?;
+                ensure!(!ui.get_link_hover(), "Link pointer shown away from a link");
+                self.point_at(app, ui, 0.2, 0.05)?;
             }
-            7 if page == last => {
-                ensure!(ui.get_link_hover(), "Link did not change the pointer");
+            // The jump moves another page under the pointer, so check it first.
+            7 if ui.get_link_hover() => self.click(app, ui, 0.2, 0.05)?,
+            8 if page == last => {
                 self.press(Some(Key::Alt), Key::LeftArrow.into());
             }
-            8 if page == 0 && scroll > -1.0 && ready => {
+            9 if page == 0 && scroll > -1.0 && ready => {
                 println!("navigation: page link followed and returned from");
                 self.click(app, ui, 0.2, 0.15)?;
             }
-            9 if ui.get_status() == "Opening https://example.invalid/reader" => {
+            10 if ui.get_status() == "Opening https://example.invalid/reader" => {
                 self.click(app, ui, 0.2, 0.25)?;
             }
-            10 if ui.get_status().contains("does not open a web page") => {
+            11 if ui.get_status().contains("does not open a web page") => {
                 println!("navigation: web link opened and file link refused");
                 let tab = &mut app.tabs[app.active];
                 tab.view.mode = ViewMode::Single;
@@ -103,10 +117,10 @@ impl SmokeCheck {
                 app.go_to(ui, 0);
                 self.press(None, " ".into());
             }
-            11 if page == 1 => self.press(None, Key::RightArrow.into()),
-            12 if page == 2 => self.press(None, Key::LeftArrow.into()),
-            13 if page == 1 => self.press(Some(Key::Shift), " ".into()),
-            14 if page == 0 => {
+            12 if page == 1 => self.press(None, Key::RightArrow.into()),
+            13 if page == 2 => self.press(None, Key::LeftArrow.into()),
+            14 if page == 1 => self.press(Some(Key::Shift), " ".into()),
+            15 if page == 0 => {
                 println!("navigation: keys turn single pages");
                 let _ = slint::quit_event_loop();
             }
