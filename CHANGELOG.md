@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-23 - Stable
+
 - First stable dPDF reader for Fedora 44/45 and Windows: fast opening of large and office PDFs, tabs, search and copy, zoom/rotate/facing layouts, password-protected files, exact Save As copies, draft recovery and native printing.
 - Owner acceptance (23 December 2026) from the v0.1.73 checklist: every automated row passed on installed Fedora packages and on hosted Windows (installer upgrade, desktop lane at 100/150/200 % scaling). Physical paper printing was not measured for this release.
 - Windows packages are not code-signed yet; SmartScreen may ask to confirm the download (More info → Run anyway).
