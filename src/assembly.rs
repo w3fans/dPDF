@@ -122,6 +122,7 @@ impl StagedExport {
         Ok(ExportResult {
             path: self.destination,
             pages: self.pages,
+            removed_links: 0,
         })
     }
 }
@@ -129,6 +130,18 @@ impl StagedExport {
 pub struct ExportResult {
     pub path: PathBuf,
     pub pages: usize,
+    /// Links left out because the page they opened is not in the output.
+    pub removed_links: usize,
+}
+
+impl ExportResult {
+    pub fn removed_links_note(&self) -> Option<String> {
+        match self.removed_links {
+            0 => None,
+            1 => Some("1 link to a missing page was removed".into()),
+            count => Some(format!("{count} links to missing pages were removed")),
+        }
+    }
 }
 
 pub(crate) fn qpdf_executable() -> PathBuf {
@@ -499,7 +512,14 @@ pub fn export_plan(
     preserve_catalog: bool,
     create_plan: impl FnOnce(Vec<usize>) -> Result<PagePlan>,
 ) -> Result<ExportResult> {
-    export_plan_cancellable(sources, destination, preserve_catalog, create_plan, None)
+    export_plan_inner(
+        sources,
+        destination,
+        preserve_catalog,
+        create_plan,
+        None,
+        true,
+    )
 }
 
 pub(crate) fn export_cancellable(
@@ -508,12 +528,13 @@ pub(crate) fn export_cancellable(
     destination: &Path,
     cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<ExportResult> {
-    export_plan_cancellable(
+    export_plan_inner(
         sources,
         destination,
         operation.kind != OperationKind::Extract,
         |counts| build_plan(counts, operation),
         cancel,
+        true,
     )
 }
 
@@ -523,6 +544,26 @@ pub(crate) fn export_plan_cancellable(
     preserve_catalog: bool,
     create_plan: impl FnOnce(Vec<usize>) -> Result<PagePlan>,
     cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<ExportResult> {
+    // The visual-mark path restores navigation without applying the guards for
+    // importing unrelated pages or replacing page content.
+    export_plan_inner(
+        sources,
+        destination,
+        preserve_catalog,
+        create_plan,
+        cancel,
+        false,
+    )
+}
+
+fn export_plan_inner(
+    sources: &[SourceSnapshot],
+    destination: &Path,
+    preserve_catalog: bool,
+    create_plan: impl FnOnce(Vec<usize>) -> Result<PagePlan>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    check_page_metadata: bool,
 ) -> Result<ExportResult> {
     crate::background_jobs::check_cancelled(cancel)?;
     if sources.is_empty() {
@@ -570,8 +611,32 @@ pub(crate) fn export_plan_cancellable(
     if plan.pages().is_empty() || plan.pages().len() > 100_000 {
         bail!("Select between 1 and 100,000 output pages");
     }
-    let bookmarks = if preserve_catalog {
-        crate::page_bookmarks::capture(&snapshots[0], &plan, cancel)?
+    let mut metadata = if check_page_metadata {
+        Some(crate::page_compatibility::inspect_sources(
+            &snapshots,
+            scratch.path(),
+            &plan,
+            preserve_catalog,
+            cancel,
+        )?)
+    } else {
+        None
+    };
+    let bookmarks = if preserve_catalog
+        && plan.pages().iter().any(|page| {
+            page.primary_origin
+                .is_some_and(|origin| page.source != 0 || origin != page.page)
+        }) {
+        let primary = inspect_metadata_cancellable(&snapshots[0], cancel)?;
+        if !check_page_metadata {
+            let navigation = crate::page_compatibility::PageMetadata::capture_overlay_navigation(
+                &primary, &plan, cancel,
+            )?;
+            if navigation.needs_metadata_restore() {
+                metadata = Some(navigation);
+            }
+        }
+        crate::page_bookmarks::capture(&primary, &plan, cancel)?
     } else {
         Vec::new()
     };
@@ -581,22 +646,28 @@ pub(crate) fn export_plan_cancellable(
         .context("Create output beside destination")?
         .into_temp_path();
     let job_path = scratch.path().join("assembly.json");
-    std::fs::write(
-        &job_path,
-        serde_json::to_vec(&job(
-            &plan,
-            &snapshots,
-            &temporary,
-            preserve_catalog,
-            major,
-        )?)?,
-    )?;
+    let mut assembly = job(&plan, &snapshots, &temporary, preserve_catalog, major)?;
+    if !bookmarks.is_empty()
+        || metadata
+            .as_ref()
+            .is_some_and(crate::page_compatibility::PageMetadata::needs_metadata_restore)
+    {
+        // qpdf can leave a JSON update unapplied to an object in an object
+        // stream. Expand those objects in the intermediate file before
+        // capturing its references. Keep the encoded page streams intact.
+        assembly["objectStreams"] = json!("disable");
+    }
+    std::fs::write(&job_path, serde_json::to_vec(&assembly)?)?;
     run_qpdf_cancellable(
         Command::new(&executable).arg(format!("--job-json-file={}", path_string(&job_path)?)),
         "Assemble pages",
         cancel,
     )?;
     crate::page_bookmarks::restore(&bookmarks, &temporary, scratch.path(), cancel)?;
+    let expected_labels = match &mut metadata {
+        Some(metadata) => metadata.restore(&temporary, scratch.path(), cancel)?,
+        None => None,
+    };
     run_qpdf_cancellable(
         Command::new(&executable)
             .arg("--check")
@@ -606,6 +677,23 @@ pub(crate) fn export_plan_cancellable(
     )?;
     if page_count_cancellable(&executable, &temporary, cancel)? != plan.pages().len() {
         bail!("Assembled PDF has an unexpected page count");
+    }
+    let removed_links = metadata
+        .as_ref()
+        .map_or(0, crate::page_compatibility::PageMetadata::removed_links);
+    if let Some(metadata) = metadata {
+        let assembled = inspect_metadata_cancellable(&temporary, cancel)?;
+        if check_page_metadata {
+            metadata.validate(
+                &assembled,
+                &plan,
+                preserve_catalog,
+                expected_labels.as_deref(),
+                cancel,
+            )?;
+        } else {
+            metadata.validate_navigation(&assembled, expected_labels.as_deref(), cancel)?;
+        }
     }
     // Flush with write access (required by Windows), then close before atomic rename.
     std::fs::OpenOptions::new()
@@ -621,7 +709,36 @@ pub(crate) fn export_plan_cancellable(
     Ok(ExportResult {
         path: destination,
         pages: plan.pages().len(),
+        removed_links,
     })
+}
+
+pub(crate) fn rewrite_metadata(
+    input: &Path,
+    scratch: &Path,
+    changes: serde_json::Map<String, Value>,
+    operation: &str,
+    object_streams: &str,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<()> {
+    let patch = scratch.join("metadata-patch.json");
+    let output = scratch.join("metadata-updated.pdf");
+    std::fs::write(
+        &patch,
+        serde_json::to_vec(&json!({"qpdf": [{"jsonversion": 2}, changes]}))?,
+    )?;
+    run_qpdf_cancellable(
+        Command::new(qpdf_executable())
+            .arg(path_string(input)?.as_ref())
+            .arg(format!("--update-from-json={}", path_string(&patch)?))
+            .arg("--stream-data=preserve")
+            .arg(format!("--object-streams={object_streams}"))
+            .arg(path_string(&output)?.as_ref()),
+        operation,
+        cancel,
+    )?;
+    std::fs::copy(output, input).context("Stage PDF metadata updates")?;
+    Ok(())
 }
 
 #[cfg(test)]

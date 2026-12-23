@@ -177,6 +177,138 @@ def main():
             assert direct['/C'] == [0, 0, 1] and direct['/F'] == 2
             assert external['/A']['/URI'] == 'u:https://example.invalid/'
         print('PASS: nested/direct/action/named bookmarks, destination zoom, styling and external actions survive PDF/image/mark page replacement')
+
+        linked_plain = folder / 'linked-contract-plain.pdf'
+        linked = folder / 'linked-contract.pdf'
+        linked_objects = [
+            b'<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Kids [13 0 R] >> >> '
+            b'/Dests << /legacy [5 0 R /Fit] >> /Outlines 14 0 R '
+            b'/PageLabels << /Nums [0 << /S /r /P (Annex ) /St 4 >> 2 << /S /A /P (Exhibit ) /St 8 >>] >> >>',
+            b'<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>',
+            b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 12 0 R '
+            b'/Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 17 0 R] >>',
+            b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>',
+            b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>',
+            b'<< /Subtype /Link /Rect [10 10 80 30] /Dest [5 0 R /XYZ null null 1.25] >>',
+            b'<< /Subtype /Link /Rect [10 40 80 60] /A 11 0 R >>',
+            b'<< /Subtype /Link /Rect [10 70 80 90] /Dest (replacement) >>',
+            b'<< /Subtype /Link /Rect [10 100 80 120] /A << /S /GoTo /D (unchanged) >> >>',
+            b'<< /Subtype /Link /Rect [10 130 80 150] /A << /S /URI /URI (https://example.invalid/) >> >>',
+            b'<< /S /GoTo /D [5 0 R /FitH null] /Next << /S /Named /N /NextPage >> >>',
+            b'<< /Length 3 >>\nstream\nq Q\nendstream',
+            b'<< /Limits [(replacement) (unchanged)] /Names [(replacement) << /D [5 0 R /Fit] >> (unchanged) [4 0 R /Fit]] >>',
+            b'<< /Type /Outlines /First 15 0 R /Last 15 0 R /Count 1 >>',
+            b'<< /Title (Replacement bookmark) /A 16 0 R /Parent 14 0 R >>',
+            b'<< /S /GoTo /D [5 0 R /Fit] >>',
+            b'<< /Subtype /Link /Rect [10 160 80 180] /Dest /legacy >>',
+        ]
+        linked_plain.write_bytes(sample.write_pdf(linked_objects))
+        run([qpdf, '--object-streams=generate', '--stream-data=preserve', str(linked_plain), str(linked)])
+        assert b'compressed; stream =' in run([qpdf, '--show-xref', str(linked)]).stdout
+        originals[linked] = hashlib.sha256(linked.read_bytes()).digest()
+        mark_recipe = folder / 'navigation-mark.json'
+        mark_recipe.write_text(json.dumps([dict(page=3, image=scan.name,
+            geometry=dict(x_mm=10, y_mm=10, width_mm=20, height_mm=10))]))
+        for mode, replacement_source in (('pdf', signed), ('scan', scan), ('mark', None)):
+            output = folder / f'linked-contract-{mode}.pdf'
+            if replacement_source is None:
+                run([binary, '--overlay', str(linked), str(output), str(mark_recipe)])
+            else:
+                assemble('replace', linked, output, '3', '1', replacement_source)
+            assert streams(output)[:2] == streams(linked)[:2]
+            full = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(output)]).stdout)
+            objects_by_ref = full['qpdf'][1]
+
+            def resolve(value):
+                if isinstance(value, str) and f'obj:{value}' in objects_by_ref:
+                    return objects_by_ref[f'obj:{value}']['value']
+                return value
+
+            first, unchanged, replaced = [page['object'] for page in full['pages']]
+            assert [(node['title'], node['destpageposfrom1']) for node in outlines(output)] == [('Replacement bookmark', 3)]
+            direct, action, named, retained, external, legacy = map(resolve, resolve(resolve(first)['/Annots']))
+            assert direct['/Dest'] == [replaced, '/XYZ', None, None, 1.25]
+            assert resolve(action['/A']) == {'/S': '/GoTo', '/D': [replaced, '/FitH', None],
+                                           '/Next': {'/S': '/Named', '/N': '/NextPage'}}
+            assert named['/Dest'] == 'u:replacement'
+            assert retained['/A']['/D'] == 'u:unchanged'
+            assert external['/A']['/URI'] == 'u:https://example.invalid/'
+            catalog = resolve(objects_by_ref['trailer']['value']['/Root'])
+            assert legacy['/Dest'] == '/legacy' and resolve(catalog['/Dests'])['/legacy'] == [replaced, '/Fit']
+            assert [page['label'] for page in full['pages']] == [
+                {'/S': '/r', '/P': 'u:Annex ', '/St': 4},
+                {'/S': '/r', '/P': 'u:Annex ', '/St': 5},
+                {'/S': '/A', '/P': 'u:Exhibit ', '/St': 8},
+            ]
+            tree = resolve(resolve(catalog['/Names'])['/Dests'])
+            names = resolve(resolve(tree['/Kids'][0])['/Names'])
+            assert names == ['u:replacement', {'/D': [replaced, '/Fit']}, 'u:unchanged', [unchanged, '/Fit']]
+        shortened = folder / 'linked-contract-shortened.pdf'
+        attempt = run([binary, '--assemble', 'remove', str(linked), str(shortened), '3', ''])
+        assert b'4 links to missing pages were removed' in attempt.stderr, attempt.stderr
+        run([qpdf, '--check', str(shortened)])
+        assert streams(shortened) == streams(linked)[:2]
+        full = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(shortened)]).stdout)
+        objects_by_ref = full['qpdf'][1]
+        direct, action, named, retained, external, legacy = map(
+            resolve, resolve(resolve(full['pages'][0]['object'])['/Annots']))
+        assert all('/Dest' not in link and '/A' not in link for link in (direct, named, legacy))
+        assert resolve(action['/A']) == {'/S': '/Named', '/N': '/NextPage'}
+        assert retained['/A']['/D'] == 'u:unchanged'
+        assert external['/A']['/URI'] == 'u:https://example.invalid/'
+        broken = folder / 'already-broken-link.pdf'
+        broken.write_bytes(sample.write_pdf([
+            value.replace(b'/Dest (replacement)', b'/Dest (absent)') for value in linked_objects]))
+        run([binary, '--overlay', str(broken), str(folder / 'already-broken-link-mark.pdf'), str(mark_recipe)])
+        print('PASS: compressed bookmarks, retained links and labels survive PDF, scan and visual-mark edits')
+
+        opening_view_pages = [
+            b'<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>',
+            *([b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>'] * 3),
+        ]
+        for kind, opening_view, extra_objects, replacement_source in (
+            ('array', b'/OpenAction [5 0 R /XYZ null 610 1.25]', [], signed),
+            ('action', b'/OpenAction 6 0 R /Names << /Dests << /Names [(start) [5 0 R /FitH null]] >> >>',
+             [b'<< /S /GoTo /D (start) /Next [<< /S /Named /N /NextPage >> << /S /GoTo /D [4 0 R /Fit] >>] >>'],
+             scan),
+        ):
+            opening = folder / f'opening-{kind}.pdf'
+            output = folder / f'opening-{kind}-replacement.pdf'
+            opening.write_bytes(sample.write_pdf([
+                b'<< /Type /Catalog /Pages 2 0 R ' + opening_view + b' >>',
+                *opening_view_pages, *extra_objects,
+            ]))
+            opening_hash = hashlib.sha256(opening.read_bytes()).digest()
+            assemble('replace', opening, output, '3', '1', replacement_source)
+            marked = folder / f'opening-{kind}-mark.pdf'
+            run([binary, '--overlay', str(opening), str(marked), str(mark_recipe)])
+            for exported in (output, marked):
+                document = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(exported)]).stdout)
+                objects_by_ref = document['qpdf'][1]
+                _, unchanged, replacement = [page['object'] for page in document['pages']]
+                catalog = resolve(objects_by_ref['trailer']['value']['/Root'])
+                action = resolve(catalog['/OpenAction'])
+                if kind == 'array':
+                    assert action == [replacement, '/XYZ', None, 610, 1.25], (exported, action)
+                else:
+                    assert action == {'/S': '/GoTo', '/D': 'u:start', '/Next': [
+                        {'/S': '/Named', '/N': '/NextPage'}, {'/S': '/GoTo', '/D': [unchanged, '/Fit']},
+                    ]}, (exported, action)
+                    assert catalog['/Names']['/Dests']['/Names'] == ['u:start', [replacement, '/FitH', None]]
+            output_hash = hashlib.sha256(output.read_bytes()).digest()
+            attempt = subprocess.run([binary, '--assemble', 'remove', str(opening), str(output), '3', ''],
+                                     env=env, capture_output=True, timeout=60)
+            if kind == 'array':
+                assert attempt.returncode == 0, attempt.stderr
+                document = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(output)]).stdout)
+                objects_by_ref = document['qpdf'][1]
+                assert '/OpenAction' not in resolve(objects_by_ref['trailer']['value']['/Root'])
+            else:
+                assert attempt.returncode and b'cannot preserve the pdf opening view' in attempt.stderr.lower(), attempt.stderr
+                assert hashlib.sha256(output.read_bytes()).digest() == output_hash
+            assert hashlib.sha256(opening.read_bytes()).digest() == opening_hash
+        print('PASS: replacement pages and visual marks retain the opening view, zoom and action chain')
+
         inserted_image = folder / 'image-inserted.pdf'
         assert len(assemble('insert', primary, inserted_image, '11', '', scan)) == 11
         assert pages(inserted_image)[10]['images'][0]['width'] == 300
