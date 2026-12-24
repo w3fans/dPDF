@@ -113,6 +113,8 @@ Remaining qualification and repairs (existing page/mark features above are imple
    mixed recovery across platforms (T10).
 4. Measure printed physical sizes and record owner Scenarios B/C (T09/T20).
 
+Automated coverage for items 2–3 now includes Poppler and Ghostscript checks of every page operation, marks and review exports, mixed page units and signature detection. The remaining owner steps are in [the v0.4.0 owner checklist](validation/v0.4.0-owner-checklist.md).
+
 Acceptance: Scenarios B/C pass in dPDF and common external viewers. Pages 1–9 retain
 original vector/text content and resource fidelity when page 10 is replaced. Save
 failure cannot damage the source; existing digital signatures receive a clear

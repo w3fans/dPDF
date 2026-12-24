@@ -131,7 +131,7 @@ The normal GNOME and Windows operator checks remain open.
 | R-PAGE-5 merge | Page content is covered by the existing corpus | `src/assembly.rs`, `src/page_compatibility.rs` | `check-pages.py`, `check-page-compatibility.py` | ✓ | ✓ | ✓ v0.1.14 | – | Generated cases check calculation order and default PDF layer visibility. An edit that loses a required field or cannot preserve the layer configuration is refused. Exact integrated and Scenario B acceptance remain pending |
 | R-PAGE-6 replace with PDF/scan | Automated tests passed for the existing corpus. Retained links are checked on generated files. | `src/assembly.rs`, `src/image_pages.rs`, `src/page_bookmarks.rs`, `src/page_compatibility.rs` | `check-pages.py` (EXIF, alpha, JPEG passthrough, UserUnit, bookmarks, internal links, and opening view) | ✓ | ✓ | ✓ v0.1.14 | – | Representative real-office files and external-viewer link navigation |
 | R-PAGE-7 rotate pages | Automated tests passed | `src/pages.rs` | `check-pages.py` | ✓ | ✓ | ✓ v0.1.14 | – | — |
-| R-PAGE-8 contract page 10 | Automated tests passed | as above | exact raw streams and pixels on pages 1–9 | ✓ | ✓ | ✓ v0.1.14 | – | **Gate:** Scenario B in external viewers |
+| R-PAGE-8 contract page 10 | Automated tests passed | as above | exact raw streams and pixels on pages 1–9 | ✓ | ✓ | ✓ v0.1.14 | – | Poppler and Ghostscript check merge/insert/extract/reorder/remove/replace page by page (`check-poppler.py`). **Gate:** owner Scenario B in desktop viewers |
 
 ## Signatures and stamps (v0.4.0)
 
@@ -143,7 +143,7 @@ The normal GNOME and Windows operator checks remain open.
 | R-SIG-4 sizing mm/aspect/opacity/default | Automated tests passed | `src/placement_ui.rs`, `src/marks.rs` | smoke placement, Undo/Redo | ✓ X11 + Wayland diag | ✓ | – | – | Printed-ruler check |
 | R-SIG-5 physical size, not pixels | Automated tests passed | `src/overlay.rs`, `src/pdf_units.rs` | `check-overlays.py` (192 cases incl. UserUnit 1/2/0.5) | ✓ | ✓ | – | – | — |
 | R-SIG-6 preview + simple overlay export | Automated tests passed | `src/overlay.rs`, `src/app/ui_smoke.rs` | `check-overlays.py` (layer visibility and mark placement), `check-pages.py` (navigation), smoke export | ✓ | ✓ | ✓ v0.1.14 | – | **Gate:** Scenario C |
-| R-SIG-7 works in common viewers | Implemented | — | Poppler cross-check for some cases | partial | – | – | – | External-viewer qualification |
+| R-SIG-7 works in common viewers | Automated tests passed | `src/overlay.rs`, `src/review.rs` | `check-poppler.py`: placed marks at 0/90/180/270° with and without crop box, and visible/hidden/clean review exports, in Poppler and Ghostscript | ✓ | – | – | – | Owner check in desktop viewers (Scenario C) |
 
 ## Secure Signature Block (v0.6.0)
 
@@ -184,7 +184,7 @@ Production baking is **disabled**. No row below may be read as production-ready.
 | R-INT-1 preserve untouched pages | Automated tests passed | `src/assembly.rs` | exact streams/pixels | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-INT-2 atomic, source never damaged | Hosted checks and native Fedora Save As replay passed | `src/storage.rs`, `src/pdf.rs`, `src/assembly.rs`, `src/pdf/print_jobs.rs` | `check-aliases.py` (hard links, symlinks, UNC), failed-save and two-tab smoke, staged export destination protection, native file-output path-set test, [reproduction and replay](planning/progress/T20-signed-safe-save-2026-11-29.md) | ✓ private Wayland | ✓ | ✓ v0.1.14 | – | Save As and staged exports protect open PDFs. Native print file destinations check source paths captured through dialog submission. Current Windows operator replay pending |
 | R-INT-3 recovery | Automated tests passed | `src/recovery.rs`, `src/snapshot.rs`, `src/app.rs` (Privacy panel) | `check-recovery.py` (incl. disable/keep and delete-all while off and on); recovery worker tests cover retrying the same draft generation after a storage failure | ✓ (+ Linux CI) | ✓ | ✓ v0.1.14 (adapted) | – | User-facing disable/delete-all controls added after v0.1.43: native Windows desktop-lane result and owner check of the Privacy panel pending. Drafts remain unencrypted local files by design |
-| R-INT-4 warnings | Implemented | `src/app.rs`, `src/overlay.rs` | — | ✓ | – | – | – | Dialogs for review/assembly/mark exports on signed PDFs; flatten warnings wait for SSB |
+| R-INT-4 warnings | Implemented; detection tested | `src/app.rs`, `src/overlay.rs`, `src/pdf.rs` | `check-reader.py` counts 0/1/2 signature fields (the dialogs show when the count is above zero) | ✓ | ✓ | – | – | Dialog text itself is not exercised by a test; flatten warnings wait for SSB |
 | R-INT-5 view-only / exact Save As | Automated tests passed | `src/pdf.rs` | unit test; byte-identical Save As smoke (v0.1.43); encrypted Save As | ✓ | ✓ | – | – | — |
 | Password-protected PDFs | Automated tests passed | `src/encrypted.rs` | `check-passwords.py` (AES-256/128, retry, queue) | ✓ | ✓ | ✓ v0.1.10 (adapted) | – | Native password entry by hand on Windows |
 
