@@ -114,6 +114,25 @@ def main():
         assert metadata["pages"] == metadata["bookmarks"] == 2, metadata
         print("PASS: reader keeps valid bookmarks and skips destinations outside the document")
 
+        # The edit/mark/review invalidation warnings depend on this count.
+        def signature_fixture(fields):
+            objects = [f"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [{' '.join(f'{5 + 2 * i} 0 R' for i in range(fields))}] /SigFlags 3 >> >>".encode(),
+                       b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+                       f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 4 0 R /Annots [{' '.join(f'{5 + 2 * i} 0 R' for i in range(fields))}] >>".encode(),
+                       b"<< /Length 0 >>\nstream\n\nendstream"]
+            for index in range(fields):
+                objects.append(f"<< /Type /Annot /Subtype /Widget /FT /Sig /T (Signature{index + 1}) /Rect [0 0 0 0] /F 132 /P 3 0 R /V {6 + 2 * index} 0 R >>".encode())
+                objects.append(b"<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 0 0 0] /Contents <" + b"00" * 64 + b"> >>")
+            return sample.write_pdf(objects)
+
+        for fields in (0, 1, 2):
+            signed = folder / f"signed-{fields}.pdf"
+            signed.write_bytes(signature_fixture(fields))
+            result = subprocess.run([binary, "--benchmark-reader", str(signed)], env=env,
+                                    capture_output=True, check=True, timeout=30)
+            assert json.loads(result.stdout)["signatures"] == fields, (fields, result.stdout)
+        print("PASS: reader counts existing digital signatures that trigger the invalidation warning")
+
         many = folder / "many-matches.pdf"
         # Ten visible markers per page put the final occurrence exactly at the cap.
         many.write_bytes(sample.make_pdf(1000, title=" ".join(["Q"] * 10)))
