@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add the v0.4.0 owner checklist for Scenarios B and C and update the requirements matrix for the new external-engine and signature-detection checks.
 - Check that the reader detects existing digital signatures (zero, one or two signature fields), which decides whether page edits, marks and review saves warn that signatures will be invalidated.
 - Check page operations in two independent PDF engines: merge, insert, extract, reorder, remove and replace outputs must match their source pages in Poppler (text, pixels, bookmark targets) and open in Ghostscript.
 - Check placed marks and visible/hidden/clean review exports in Ghostscript as well as Poppler, at every page rotation, with and without a crop box.
