@@ -82,7 +82,7 @@ jobs:
           # Build: fontconfig headers for Slint's font discovery. Runtime: helpers and
           # libraries loaded by the real-window suites.
           sudo apt-get install -y -q --no-install-recommends pkg-config libfontconfig-dev \
-            lld qpdf poppler-utils xvfb xdotool desktop-file-utils dbus libgtk-3-0t64 \
+            lld qpdf poppler-utils ghostscript xvfb xdotool desktop-file-utils dbus libgtk-3-0t64 \
             shared-mime-info fonts-dejavu-core libxkbcommon-x11-0 libfontconfig1
       - name: Rust toolchain
         run: |

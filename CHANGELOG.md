@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Check page operations in two independent PDF engines: merge, insert, extract, reorder, remove and replace outputs must match their source pages in Poppler (text, pixels, bookmark targets) and open in Ghostscript.
+- Check placed marks and visible/hidden/clean review exports in Ghostscript as well as Poppler, at every page rotation, with and without a crop box.
+- Check that merge, insert, replace and extract keep each page's own UserUnit, physical size and content when documents use different page units.
+
 ## 0.2.3 - 2026-12-24 - Stable
 
 - Select text along its lines when dragging instead of by rectangle, with the highlight following the pointer.

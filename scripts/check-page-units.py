@@ -125,6 +125,51 @@ def main():
                 raise RuntimeError('Scan replacement changed its input')
             print(f'PASS: scan replacement retains UserUnit {unit}, physical letter dimensions and untouched pages', flush=True)
 
+        # Mixed-unit PDF operations: every output page keeps its own source unit,
+        # physical letter size and exact content streams.
+        sources = {}
+        for unit in (2, 0.5, 1):
+            path = root/f'unit-{unit}.pdf'
+            path.write_bytes(fixtures.sample.make_physical_unit_pdf(unit))
+            sources[unit] = (path, hashlib.sha256(path.read_bytes()).digest(), metadata(path))
+
+        def pages_of(path, data):
+            result = []
+            for index, page in enumerate(data['pages']):
+                value = data['qpdf'][1]['obj:'+page['object']]['value']
+                result.append((value.get('/UserUnit', 1), value['/MediaBox'], page_streams(path, data, index)))
+            return result
+
+        def expect(name, command, expected):
+            checked(command)
+            checked([qpdf, '--check', output])
+            actual = pages_of(output, metadata(output))
+            wanted = [pages_of(sources[unit][0], sources[unit][2])[index] for unit, index in expected]
+            if [page[0] for page in actual] != [unit for unit, _ in expected]:
+                raise RuntimeError(f'{name} changed page units: {[page[0] for page in actual]}')
+            for (unit, box, streams), (_, _, source_streams) in zip(actual, wanted):
+                if abs((box[2]-box[0])*unit-612) > .01 or abs((box[3]-box[1])*unit-792) > .01:
+                    raise RuntimeError(f'{name} changed physical page dimensions')
+                if streams != source_streams:
+                    raise RuntimeError(f'{name} changed a page content stream')
+            for path, digest, _ in sources.values():
+                if hashlib.sha256(path.read_bytes()).digest() != digest:
+                    raise RuntimeError(f'{name} changed an input')
+            print(f'PASS: mixed-unit {name} keeps each page unit, physical size and stream', flush=True)
+
+        two, half, one = (sources[unit][0] for unit in (2, 0.5, 1))
+        expect('merge', [binary, '--assemble', 'merge', two, output, '', '', half, one],
+               [(2, 0), (2, 1), (2, 2), (0.5, 0), (0.5, 1), (0.5, 2), (1, 0), (1, 1), (1, 2)])
+        expect('insert', [binary, '--assemble', 'insert', two, output, '4', '', half],
+               [(2, 0), (2, 1), (2, 2), (0.5, 0), (0.5, 1), (0.5, 2)])
+        expect('replace', [binary, '--assemble', 'replace', two, output, '2', '1', half],
+               [(2, 0), (0.5, 0), (2, 2)])
+        merged = root/'mixed.pdf'
+        checked([binary, '--assemble', 'merge', two, merged, '', '', half])
+        sources['mixed'] = (merged, hashlib.sha256(merged.read_bytes()).digest(), metadata(merged))
+        expect('extract', [binary, '--assemble', 'extract', merged, output, '3,4', ''],
+               [(2, 2), (0.5, 0)])
+
         original.write_bytes(fixtures.sample.write_pdf([
             b'<< /Type /Catalog /Pages 2 0 R >>',
             b'<< /Type /Pages /Count 1 /Kids [3 0 R] >>',

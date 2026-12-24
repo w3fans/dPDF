@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Independent Poppler checks for replacement, visual marks and review exports."""
+"""Independent Poppler and Ghostscript checks for page operations, replacement, visual marks and review exports."""
 import argparse
 import copy
 import hashlib
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -18,6 +19,8 @@ def main():
     parser.add_argument('--qpdf', type=Path, required=True)
     parser.add_argument('--pdftoppm', default='pdftoppm')
     parser.add_argument('--pdftotext', default='pdftotext')
+    parser.add_argument('--pdftohtml', default='pdftohtml')
+    parser.add_argument('--gs', default='gs')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     spec = importlib.util.spec_from_file_location('fixture', Path(__file__).with_name('check-pages.py'))
@@ -44,6 +47,24 @@ def main():
         width, height = map(int, dimensions.split())
         assert magic == b'P6' and maximum == b'255' and len(pixels) == width * height * 3
         return width, height, pixels
+
+    def gs_raster(path):
+        data = run([args.gs, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dUseCropBox', '-sDEVICE=ppmraw',
+                    '-r96', '-dFirstPage=1', '-dLastPage=1', '-sOutputFile=-', path])
+        fields, rest = [], data
+        while len(fields) < 4:  # P6 header tokens; Ghostscript adds '#' comment lines
+            line, rest = rest.split(b'\n', 1)
+            if not line.startswith(b'#'):
+                fields += line.split()
+        magic, width, height, maximum = fields[0], int(fields[1]), int(fields[2]), fields[3]
+        assert magic == b'P6' and maximum == b'255' and len(rest) == width * height * 3
+        return width, height, rest
+
+    def changed_outside(before, after, x0, x1, y0, y1):
+        width, height = before[:2]
+        return sum(before[2][(y*width+x)*3:(y*width+x)*3+3] != after[2][(y*width+x)*3:(y*width+x)*3+3]
+                   for y in range(height) for x in range(width)
+                   if not (x0 <= x <= x1 and y0 <= y <= y1))
 
     version = subprocess.run([args.pdftoppm, '-v'], capture_output=True, text=True, check=True)
     report = dict(scope='generated_Poppler_export_interoperability_only',
@@ -79,6 +100,12 @@ def main():
                               for y in range(height) for x in range(width)
                               if not (x0 <= x <= x1 and y0 <= y <= y1))
                 assert outside == 0, (cropped, rotation, outside)
+                # Ghostscript independently renders the same placement and leaves the rest unchanged.
+                gs_before, gs_after = gs_raster(original), gs_raster(marked)
+                assert gs_before[:2] == gs_after[:2], (cropped, rotation, 'Ghostscript page size')
+                assert gs_before[2] != gs_after[2], (cropped, rotation, 'Ghostscript shows no mark')
+                gs_outside = changed_outside(gs_before, gs_after, x0, x1, y0, y1)
+                assert gs_outside == 0, (cropped, rotation, 'Ghostscript outside pixels', gs_outside)
                 model = dict(schema_version=2, workspace='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
                     revisions=[dict(id=1, label='Revision 1'), dict(id=2, label='Revision 2')],
                     current=2, visible=True, filter='all', remarks=[
@@ -103,12 +130,14 @@ def main():
                 run([binary, '--review', 'export', visible, clean, recipe, 'clean'])
                 assert raster(hidden) == after and raster(clean) == after
                 assert text(hidden) == text(marked) == text(clean)
+                assert gs_raster(visible)[2] != gs_after[2], (cropped, rotation, 'Ghostscript hides visible remarks')
+                assert gs_raster(clean) == gs_after, (cropped, rotation, 'Ghostscript clean copy differs')
                 assert hashlib.sha256(original.read_bytes()).digest() == original_hash
                 report['cases'].append(dict(cropped=cropped, rotation=rotation, status='PASS',
                                             outside_changed_pixels=outside,
                                             checks=['overlay physical placement/alpha/text', 'visible native remarks',
                                                     'hide annotations', 'hidden remarks', 'clean copy retains marks']))
-                print(f'PASS: Poppler crop={cropped}, rotation={rotation}: mark geometry/text, visible/hidden/clean remarks', flush=True)
+                print(f'PASS: Poppler/Ghostscript crop={cropped}, rotation={rotation}: mark geometry/text, visible/hidden/clean remarks', flush=True)
         original = root / 'contract-10-pages.pdf'
         original.write_bytes(fixture.sample.make_pdf(10))
         contract_hash = hashlib.sha256(original.read_bytes()).digest()
@@ -127,6 +156,64 @@ def main():
         report['cases'].append(dict(name='contract page-10 replacement', status='PASS',
                                     checks=['all pages 1–9 identical in pixels and text', 'page 10 replaced']))
         print('PASS: Poppler signed-page replacement preserves pixels and text on every page from 1 to 9', flush=True)
+
+        # Page operations: each output page reads and renders exactly like the source
+        # page it came from in Poppler, every retained bookmark targets that page, and
+        # Ghostscript independently opens and renders the same page count.
+        appendix = root / 'appendix-4-pages.pdf'
+        appendix.write_bytes(fixture.sample.make_pdf(4, title='dPDF appendix'))
+        appendix_hash = hashlib.sha256(appendix.read_bytes()).digest()
+
+        def page_text(path, page):
+            return text(path).split(b'\f')[page - 1]
+
+        def bookmarks(path):
+            xml = run([args.pdftohtml, '-xml', '-stdout', '-i', '-q', path]).decode('utf-8', errors='replace')
+            return [(int(page), title) for page, title in re.findall(r'<item page="(\d+)">([^<]*)</item>', xml)]
+
+        def ghostscript_pages(path):
+            output = run([args.gs, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=png16m', '-r24',
+                          '-sOutputFile=' + str(root / 'gs-%03d.png'), path])
+            pages = sorted(root.glob('gs-*.png'))
+            for page in pages:
+                page.unlink()
+            assert b'Error' not in output, output
+            return len(pages)
+
+        def same(name, output, mapping, replaced=None):
+            assert len(text(output).split(b'\f')) == len(mapping) + 1, name
+            for index, (source, page) in enumerate(mapping, 1):
+                assert page_text(output, index) == page_text(source, page), f'{name} page {index} text'
+                assert raster(output, index) == raster(source, page), f'{name} page {index} pixels'
+            for page, title in bookmarks(output):
+                source, number = mapping[page - 1]
+                label = b'dPDF appendix' if source == appendix else b'dPDF sample contract'
+                # A replaced page keeps the bookmark that pointed at its position.
+                kept = page == replaced and title == f'Page {replaced}'
+                assert kept or label + b' - page ' + title.split()[-1].encode() in page_text(output, page), \
+                    f'{name}: bookmark {title!r} targets page {page}'
+            assert ghostscript_pages(output) == len(mapping), f'{name} Ghostscript page count'
+            assert hashlib.sha256(original.read_bytes()).digest() == contract_hash
+            assert hashlib.sha256(appendix.read_bytes()).digest() == appendix_hash
+            report['cases'].append(dict(name=name, status='PASS', pages=len(mapping),
+                                        bookmarks=len(bookmarks(output))))
+            print(f'PASS: Poppler/Ghostscript {name}: pages, text, pixels and bookmark targets match the sources', flush=True)
+
+        output = root / 'operation.pdf'
+        run([binary, '--assemble', 'merge', original, output, '', '', appendix])
+        same('merge', output, [(original, page) for page in range(1, 11)] + [(appendix, page) for page in range(1, 5)])
+        run([binary, '--assemble', 'insert', original, output, '3', '', appendix])
+        same('insert', output, [(original, 1), (original, 2)] + [(appendix, page) for page in range(1, 5)]
+             + [(original, page) for page in range(3, 11)])
+        run([binary, '--assemble', 'extract', original, output, '9,2,5', ''])
+        same('extract', output, [(original, 9), (original, 2), (original, 5)])
+        run([binary, '--assemble', 'reorder', original, output, '10,1-9', ''])
+        same('reorder', output, [(original, 10)] + [(original, page) for page in range(1, 10)])
+        run([binary, '--assemble', 'remove', original, output, '4-6', ''])
+        same('remove', output, [(original, page) for page in (1, 2, 3, 7, 8, 9, 10)])
+        run([binary, '--assemble', 'replace', original, output, '7', '2', appendix])
+        same('replace', output, [(original, page) for page in range(1, 7)] + [(appendix, 2)]
+             + [(original, page) for page in range(8, 11)], replaced=7)
     report['status'] = 'PASS'
     if args.output:
         args.output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
