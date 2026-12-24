@@ -66,16 +66,17 @@ impl SmokeCheck {
                 let view = &mut app.tabs[app.active].view;
                 view.mode = ViewMode::Single;
                 view.zoom = Zoom::FitPage;
+                // The page tiles only return on a later tick.
                 app.relayout(ui, true);
-                self.drag_text(app, ui, (6.0, 700.0), (6.0, 670.0))?;
             }
-            (1, Some(text)) => {
+            (1, _) if ready => self.drag_text(app, ui, (6.0, 700.0), (6.0, 670.0))?,
+            (2, Some(text)) => {
                 ensure!(text == "beta gamma\nsecond", "Drag selected {text:?}");
                 ensure!(lines == 2, "Drag highlighted {lines} lines");
                 // Backwards and level: neither direction nor height may matter.
                 self.drag_text(app, ui, (10.0, 700.0), (6.0, 700.0))?;
             }
-            (2, Some("beta")) => {
+            (3, Some("beta")) => {
                 println!("selection: drags follow lines in both directions");
                 let position = self.text_point(app, ui, 8.5, 670.0)?;
                 let button = PointerEventButton::Left;
@@ -86,7 +87,7 @@ impl SmokeCheck {
                     ]);
                 }
             }
-            (3, Some("line")) => {
+            (4, Some("line")) => {
                 ensure!(lines == 1, "Word highlighted {lines} lines");
                 println!("selection: double-click selects a word");
                 let position = self.text_point(app, ui, 30.0, 400.0)?;
@@ -96,11 +97,11 @@ impl SmokeCheck {
                     WindowEvent::PointerReleased { position, button },
                 ]);
             }
-            (4, None) if app.selection.is_none() && lines == 0 => {
+            (5, None) if app.selection.is_none() && lines == 0 => {
                 println!("selection: a click clears the selection");
                 self.pending_key = Some((true, "a".into()));
             }
-            (5, Some(text)) => {
+            (6, Some(text)) => {
                 ensure!(
                     text.trim_end() == "alpha beta gamma\nsecond line",
                     "Ctrl+A selected {text:?}"
@@ -109,8 +110,8 @@ impl SmokeCheck {
                 app.tabs[app.active].view.rotation = 1;
                 app.relayout(ui, true);
             }
-            (6, None) if ready => self.drag_text(app, ui, (0.0, 700.0), (5.0, 700.0))?,
-            (7, Some("alpha")) => {
+            (7, None) if ready => self.drag_text(app, ui, (0.0, 700.0), (5.0, 700.0))?,
+            (8, Some("alpha")) => {
                 println!("selection: whole page and turned view select the same text");
                 let _ = slint::quit_event_loop();
             }
