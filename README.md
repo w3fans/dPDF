@@ -13,7 +13,7 @@ use Slint's GPL-3.0-only option with attribution; dependencies retain their own 
 
 Implemented reader paths include multi-document tabs, lazy page/thumbnail rendering,
 bookmarks, page jumps, single/continuous/facing layouts, zoom/fit, view rotation,
-rectangular text selection/copy,
+text selection by line and word with copy,
 light/dark themes, occurrence search with temporary highlights, and unchanged-byte Save As. Fedora
 printing uses a native GTK dialog and direct CUPS Quick Print; Windows has a native
 system dialog/GDI print adapter tested with Microsoft Print to PDF on hosted Windows, plus an optional
@@ -267,7 +267,7 @@ Successful export of the current draft clears the history. Native
 Windows review input, mixed recovery, external-viewer and printing qualification
 remain separate acceptance work. Secure Signature Block baking remains unfinished.
 
-Drag a rectangle over page text, then press Ctrl+C or Copy. Ctrl+A selects the
+Drag across page text, or double-click a word, then press Ctrl+C or Copy. Ctrl+A selects the
 current page when the document has keyboard focus; Esc clears the selection.
 Selections survive zoom/rotation and are temporary, independent of saved remarks.
 Text follows PDF extraction order, which can differ from visual order in complex

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Select text along its lines when dragging instead of by rectangle, with the highlight following the pointer.
+
+- Double-click a word to select it.
+
 - Publish a code signing policy (team roles, what is signed, privacy statement) ahead of the SignPath Foundation application; Windows releases remain unsigned for now.
 
 ## 0.2.2 - 2026-12-23 - Stable

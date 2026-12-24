@@ -1,6 +1,7 @@
 //! PDFium lives on one worker thread. No PDFium handles or borrowed objects enter the UI.
 mod overlay_jobs;
 mod page_jobs;
+mod page_text;
 mod print_jobs;
 use crate::background_jobs::{Cancellation, Jobs, Reply, Request};
 use crate::{cache::ByteCache, document::*};
@@ -80,12 +81,7 @@ pub enum Command {
         token: u64,
         query: String,
     },
-    SelectText {
-        id: DocumentId,
-        page: usize,
-        token: u64,
-        bounds: NormalizedRect,
-    },
+    PageText(DocumentId, usize),
     Links(DocumentId, usize),
     SaveCopy(DocumentId, PathBuf),
     ExportPages {
@@ -171,11 +167,11 @@ pub enum Event {
         truncated: bool,
     },
     Links(DocumentId, usize, Vec<PageLink>),
-    SelectedText {
-        id: DocumentId,
-        token: u64,
-        text: Result<String, String>,
-    },
+    PageText(
+        DocumentId,
+        usize,
+        Result<crate::text_selection::PageText, String>,
+    ),
     CopySaved(DocumentId, Result<PathBuf, String>),
     // A completed cancellation has no output file.
     ExportFinished(Result<Option<crate::assembly::ExportResult>, String>),
@@ -414,37 +410,6 @@ fn find_matches(
         });
     }
     Ok((hits, false))
-}
-
-fn selected_text(page: &PdfPage<'_>, bounds: NormalizedRect) -> Result<String> {
-    if ![bounds.x, bounds.y, bounds.width, bounds.height]
-        .iter()
-        .all(|x| x.is_finite())
-        || bounds.x < -0.00001
-        || bounds.y < -0.00001
-        || bounds.width <= 0.0
-        || bounds.height <= 0.0
-        || bounds.x + bounds.width > 1.00001
-        || bounds.y + bounds.height > 1.00001
-    {
-        bail!("Text selection must be a nonempty rectangle inside the page");
-    }
-    // The selection is normalized to the native rendered page, before view rotation.
-    // DeviceToPage accounts for crop offsets and intrinsic /Rotate.
-    let config = PdfRenderConfig::new().set_fixed_size(10_000, 10_000);
-    let (left, top) = page.pixels_to_points(
-        (bounds.x * 10_000.0).round() as i32,
-        (bounds.y * 10_000.0).round() as i32,
-        &config,
-    )?;
-    let (right, bottom) = page.pixels_to_points(
-        ((bounds.x + bounds.width) * 10_000.0).round() as i32,
-        ((bounds.y + bounds.height) * 10_000.0).round() as i32,
-        &config,
-    )?;
-    Ok(page
-        .text()?
-        .inside_rect(PdfRect::new(bottom, left, top, right)))
 }
 
 // The PDFium reader owns an Arc to the same immutable opened snapshot used by
@@ -1147,12 +1112,12 @@ pub fn start() -> Worker {
                 Some(Command::Search { id, token, query }) => {
                     search = Some(SearchJob { id, token, query, page: 0, hits: vec![], truncated: false });
                 }
-                Some(Command::SelectText { id, page, token, bounds }) => {
-                    let result = (|| -> Result<String> {
+                Some(Command::PageText(id, page)) => {
+                    let result = (|| {
                         let document = documents.get(&id).context("Document was closed")?;
-                        selected_text(&document.pdf.pages().get(page as i32)?, bounds)
-                    })().map_err(|error| format!("{error:#}"));
-                    let _ = responses.send(Event::SelectedText { id, token, text: result });
+                        page_text::page_text(&document.pdf.pages().get(page as i32)?)
+                    })().map_err(|error: anyhow::Error| format!("{error:#}"));
+                    let _ = responses.send(Event::PageText(id, page, result));
                 }
                 Some(Command::Links(id, page)) => {
                     // A damaged annotation only costs its page the clickable links.
@@ -1524,11 +1489,20 @@ pub fn check_render_tiles(
     Ok(())
 }
 
-pub fn probe_selection(path: &Path, page: usize, bounds: NormalizedRect) -> Result<()> {
+/// Select as a drag between two points of the rendered page would.
+pub fn probe_selection(path: &Path, page: usize, drag: [f32; 4]) -> Result<()> {
+    ensure!(
+        drag.iter().all(|value| (0.0..=1.0).contains(value)),
+        "Selection points must be inside the page"
+    );
     let pdfium = bind_pdfium()?;
     let document = pdfium.load_pdf_from_file(path, None)?;
-    let text = selected_text(&document.pages().get(page as i32)?, bounds)?;
-    println!("{}", serde_json::json!({ "text": text }));
+    let text = page_text::page_text(&document.pages().get(page as i32)?)?;
+    let range = text.between((drag[0], drag[1]), (drag[2], drag[3]));
+    println!(
+        "{}",
+        serde_json::json!({ "lines": text.highlights(range.clone()).len(), "text": text.text(range) })
+    );
     Ok(())
 }
 
