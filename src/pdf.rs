@@ -1302,7 +1302,7 @@ pub fn benchmark_reader(path: &Path, compare_eager: bool) -> Result<()> {
     println!(
         "{}",
         serde_json::json!({"schema_version":1,"scope":"headless_reader_engine",
-        "input_bytes":bytes.len(),"pages":info.pages.len(),"bookmarks":info.bookmarks.len(),
+        "input_bytes":bytes.len(),"pages":info.pages.len(),"bookmarks":info.bookmarks.len(),"signatures":info.signatures,
         "bind_ms":bound.as_secs_f64()*1000.0,"read_ms":(read-bound).as_secs_f64()*1000.0,
         "load_ms":(loaded-read).as_secs_f64()*1000.0,"metadata_ms":(described-loaded).as_secs_f64()*1000.0,
         "first_render_ms":(first_ready-described).as_secs_f64()*1000.0,"first_page_ready_ms":first_ready.as_secs_f64()*1000.0,
