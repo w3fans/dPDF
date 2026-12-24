@@ -71,6 +71,8 @@ PDFium DLL; Linux also supports the system library loader.
 to Start Menu and Open With without changing your default PDF app) and a portable
 zip. The Windows builds are not code-signed, so SmartScreen may show "Windows protected
 your PC" the first time; choose **More info → Run anyway**.
+[Code signing policy](docs/CODE-SIGNING-POLICY.md): who builds, reviews and approves
+signed releases, once Windows signing through SignPath Foundation is in place.
 
 On Windows/Windows test machine, use native Rust MSVC and `./build.ps1` or
 `./build.ps1 -Release`, then provide the matching Windows PDFium DLL.
