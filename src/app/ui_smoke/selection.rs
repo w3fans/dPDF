@@ -98,6 +98,7 @@ impl SmokeCheck {
                 ]);
             }
             (5, None) if app.selection.is_none() && lines == 0 => {
+                ensure!(ui.get_status().is_empty(), "Stale {:?}", ui.get_status());
                 println!("selection: a click clears the selection");
                 self.pending_key = Some((true, "a".into()));
             }

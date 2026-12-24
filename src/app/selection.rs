@@ -2,6 +2,8 @@
 use super::*;
 use crate::text_selection::PageText;
 
+const COPY_HINT: &str = " — Ctrl+C to copy";
+
 /// The page whose characters are loaded, or requested while `text` is empty.
 pub(super) struct LoadedText {
     document: DocumentId,
@@ -38,6 +40,9 @@ impl Application {
         self.selection_ready = false;
         self.copy_when_ready = false;
         ui.set_text_selected(false);
+        if ui.get_status().ends_with(COPY_HINT) {
+            ui.set_status(Default::default());
+        }
         ui.set_selection_markers(ModelRc::default());
     }
 
@@ -210,7 +215,7 @@ impl Application {
             let count = self.selected_text.chars().count();
             ui.set_text_selected(count > 0);
             if count > 0 {
-                ui.set_status(format!("{count} characters selected — Ctrl+C to copy").into());
+                ui.set_status(format!("{count} characters selected{COPY_HINT}").into());
             } else if text.is_empty() {
                 ui.set_status("This page has no selectable text".into());
             } else if !word {
