@@ -39,6 +39,7 @@ mod snapshot;
 mod storage;
 #[cfg(all(test, unix))]
 mod test_fixtures;
+mod text_selection;
 #[cfg(any(target_os = "windows", feature = "check-windows-print"))]
 mod windows_print;
 
@@ -185,7 +186,7 @@ fn main() -> anyhow::Result<()> {
         }
         if first == "--help" || first == "-h" {
             println!(
-                "dPDF — compact native PDF reader\n\nUsage: dpdf [PDF ...]\n       dpdf --probe PDF\n       dpdf --probe-page PDF PAGE\n       dpdf --probe-search PDF QUERY\n       dpdf --probe-select PDF PAGE X Y WIDTH HEIGHT\n       dpdf --smoke-ui SAMPLE.pdf\n       dpdf --assemble OP INPUT OUTPUT PAGES SOURCE_PAGES [SOURCE_PDF_OR_IMAGE ...]\n       dpdf --marks list|import|size|clean ...\n       dpdf --overlay INPUT OUTPUT PLACEMENTS.json\n       dpdf --render-page INPUT PAGE OUTPUT.ppm [WIDTH]\n       dpdf --probe-block NEW_DIRECTORY GENERATED_CASE\n       dpdf --version\n\nPDFium: set DPDF_PDFIUM_LIBRARY or place the library beside the executable."
+                "dPDF — compact native PDF reader\n\nUsage: dpdf [PDF ...]\n       dpdf --probe PDF\n       dpdf --probe-page PDF PAGE\n       dpdf --probe-search PDF QUERY\n       dpdf --probe-select PDF PAGE X0 Y0 X1 Y1\n       dpdf --smoke-ui SAMPLE.pdf\n       dpdf --assemble OP INPUT OUTPUT PAGES SOURCE_PAGES [SOURCE_PDF_OR_IMAGE ...]\n       dpdf --marks list|import|size|clean ...\n       dpdf --overlay INPUT OUTPUT PLACEMENTS.json\n       dpdf --render-page INPUT PAGE OUTPUT.ppm [WIDTH]\n       dpdf --probe-block NEW_DIRECTORY GENERATED_CASE\n       dpdf --version\n\nPDFium: set DPDF_PDFIUM_LIBRARY or place the library beside the executable."
             );
             return Ok(());
         }
@@ -207,7 +208,7 @@ fn main() -> anyhow::Result<()> {
         if first == "--probe-select" {
             let path = args
                 .next()
-                .ok_or_else(|| anyhow::anyhow!("--probe-select PDF PAGE X Y WIDTH HEIGHT"))?;
+                .ok_or_else(|| anyhow::anyhow!("--probe-select PDF PAGE X0 Y0 X1 Y1"))?;
             let page: usize = args
                 .next()
                 .ok_or_else(|| anyhow::anyhow!("Missing page number"))?
@@ -220,7 +221,7 @@ fn main() -> anyhow::Result<()> {
             for _ in 0..4 {
                 values.push(
                     args.next()
-                        .ok_or_else(|| anyhow::anyhow!("Missing normalized rectangle coordinate"))?
+                        .ok_or_else(|| anyhow::anyhow!("Missing normalized point coordinate"))?
                         .to_string_lossy()
                         .parse::<f32>()?,
                 );
@@ -228,12 +229,7 @@ fn main() -> anyhow::Result<()> {
             return pdf::probe_selection(
                 &std::path::PathBuf::from(path),
                 page - 1,
-                document::NormalizedRect {
-                    x: values[0],
-                    y: values[1],
-                    width: values[2],
-                    height: values[3],
-                },
+                [values[0], values[1], values[2], values[3]],
             );
         }
         if first == "--assemble" {

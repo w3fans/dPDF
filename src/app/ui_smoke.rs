@@ -5,6 +5,7 @@ mod navigation;
 mod page_helper;
 mod print_helper;
 mod protected_pages;
+mod selection;
 
 // Explicit diagnostic mode: exercises a real desktop window and exits. It never prints.
 #[derive(Default)]
@@ -1588,6 +1589,10 @@ impl SmokeCheck {
         }
         if std::env::var_os("DPDF_SMOKE_NAVIGATION").is_some() {
             self.navigation_advance(app, ui);
+            return;
+        }
+        if std::env::var_os("DPDF_SMOKE_SELECTION").is_some() {
+            self.selection_advance(app, ui);
             return;
         }
         if std::env::var_os("DPDF_SMOKE_TABS").is_some() {

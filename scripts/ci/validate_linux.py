@@ -50,6 +50,7 @@ def plan(source, binary, pdfium, qpdf, xvfb, desktop=True, print_report=None, ra
         return tests
     display = ['--xvfb', xvfb]
     tests += [('file-drop', [*py, script('check-file-drop.py'), *engines, *display], 300),
+              ('selection', [*py, script('check-selection.py'), *engines, *display], 180),
               ('navigation', [*py, script('check-navigation.py'), *engines, *display], 180),
               ('about', [*py, script('check-about.py'), '--binary', str(binary), *display], 300)]
     for scale in ('1', '1.5', '2'):

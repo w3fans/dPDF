@@ -36,7 +36,7 @@ impl SmokeCheck {
         Ok(())
     }
 
-    fn point_at(
+    pub(super) fn point_at(
         &mut self,
         app: &Application,
         ui: &Workspace,

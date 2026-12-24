@@ -72,10 +72,12 @@ bindings; the compatibility pin is not a promise that an old engine stays safe.
 
 ## Reader text selection
 
-Rectangular selections are normalized before view rotation and converted with
-PDFium DeviceToPage, so crop offsets and intrinsic page rotation are respected.
-Extraction stays on the PDF worker; tokens discard results from an older drag or
-closed/switched document. Selection geometry survives zoom/view rotation but is
+The PDF worker reads a page's characters and their boxes once, when a selection
+starts, and the UI keeps the last page read. `src/text_selection.rs` groups them
+into lines and turns drag points into a character range, so a selection follows
+the text instead of a rectangle. It works on the page as rendered before view
+rotation; crop offsets, intrinsic page rotation and sideways text are respected.
+Characters outside the visible page are left out. Selections survive zoom/view rotation but are
 cleared when switching tabs. It never modifies PDF annotations or review data.
 Ctrl+A targets the current page; text fields retain their own native copy/select
 behavior. `arboard` supplies the native clipboard, retained for the application

@@ -2,6 +2,7 @@ mod navigation;
 mod physical_smoke;
 mod raster_smoke;
 mod search_queue;
+mod selection;
 mod ui_smoke;
 mod viewport_smoke;
 
@@ -132,12 +133,6 @@ impl Tab {
     }
 }
 
-struct TextSelection {
-    document: DocumentId,
-    page: usize,
-    bounds: NormalizedRect,
-}
-
 struct PageDrag {
     document: DocumentId,
     page: usize,
@@ -185,8 +180,8 @@ pub struct Application {
     print_pending: bool,
     export_pending: bool,
     navigation: navigation::Navigation,
-    selection: Option<TextSelection>,
-    selection_token: u64,
+    selection: Option<selection::TextSelection>,
+    page_text: Option<selection::LoadedText>,
     selected_text: String,
     selection_ready: bool,
     copy_when_ready: bool,
@@ -1186,7 +1181,7 @@ impl Application {
             export_pending: false,
             navigation: navigation::Navigation::default(),
             selection: None,
-            selection_token: 0,
+            page_text: None,
             selected_text: String::new(),
             selection_ready: false,
             copy_when_ready: false,
@@ -1450,6 +1445,7 @@ impl Application {
         let closed_active = index == self.active;
         let id = self.tabs[index].info.id;
         self.navigation.forget_document(id);
+        self.forget_page_text(id);
         let first = self.passwords.front().map(|p| p.0);
         self.passwords.retain(|(target, _, _)| !matches!(target, PasswordTarget::PageInput(request) if request.id == id));
         if first != self.passwords.front().map(|p| p.0) {
@@ -1942,38 +1938,6 @@ impl Application {
         ui.set_search_markers(ModelRc::new(VecModel::from(markers)));
     }
 
-    fn clear_selection(&mut self, ui: &Workspace) {
-        self.selection = None;
-        self.selection_token += 1;
-        self.selected_text.clear();
-        self.selection_ready = false;
-        self.copy_when_ready = false;
-        ui.set_text_selected(false);
-        ui.set_selection_markers(ModelRc::default());
-    }
-
-    fn refresh_selection(&self, ui: &Workspace) {
-        let markers = (|| {
-            let selection = self.selection.as_ref()?;
-            let tab = self.tabs.get(self.active)?;
-            if tab.info.id != selection.document {
-                return None;
-            }
-            let placement = self.layout.as_ref()?.placement(selection.page)?;
-            let rect = selection.bounds.rotated(tab.view.rotation);
-            Some(SearchMarker {
-                px: placement.x + rect.x * placement.width,
-                py: placement.y + rect.y * placement.height,
-                pw: rect.width * placement.width,
-                ph: rect.height * placement.height,
-                active: true,
-            })
-        })();
-        ui.set_selection_markers(ModelRc::new(VecModel::from(
-            markers.into_iter().collect::<Vec<_>>(),
-        )));
-    }
-
     fn handle_page_selection(
         &mut self,
         ui: &Workspace,
@@ -1998,63 +1962,6 @@ impl Application {
             return;
         }
         self.select_text(ui, page, start, end, complete);
-    }
-
-    fn select_text(
-        &mut self,
-        ui: &Workspace,
-        page: usize,
-        start: (f32, f32),
-        end: (f32, f32),
-        complete: bool,
-    ) {
-        self.clear_selection(ui);
-        let Some(tab) = self.tabs.get(self.active) else {
-            return;
-        };
-        if page >= tab.info.pages.len()
-            || ![start.0, start.1, end.0, end.1]
-                .iter()
-                .all(|x| x.is_finite())
-        {
-            return;
-        }
-        let (x0, y0, x1, y1) = (
-            start.0.clamp(0.0, 1.0),
-            start.1.clamp(0.0, 1.0),
-            end.0.clamp(0.0, 1.0),
-            end.1.clamp(0.0, 1.0),
-        );
-        let bounds = NormalizedRect {
-            x: x0.min(x1),
-            y: y0.min(y1),
-            width: (x1 - x0).abs(),
-            height: (y1 - y0).abs(),
-        }
-        .rotated((4 - tab.view.rotation % 4) % 4);
-        if bounds.width < 0.001 || bounds.height < 0.001 {
-            return;
-        }
-        let id = tab.info.id;
-        self.selection = Some(TextSelection {
-            document: id,
-            page,
-            bounds,
-        });
-        self.refresh_selection(ui);
-        if complete
-            && !self.command(
-                ui,
-                Command::SelectText {
-                    id,
-                    page,
-                    token: self.selection_token,
-                    bounds,
-                },
-            )
-        {
-            self.clear_selection(ui);
-        }
     }
 
     fn share_controls(&self, ui: &Workspace) {
@@ -2131,7 +2038,7 @@ impl Application {
             return;
         }
         if self.selected_text.is_empty() {
-            ui.set_status("No selectable text in this region".into());
+            ui.set_status("No text selected".into());
             return;
         }
         let result = (|| -> anyhow::Result<()> {
@@ -2853,36 +2760,7 @@ impl Application {
                     }
                 }
                 Event::Links(id, page, links) => self.navigation.loaded(id, page, links),
-                Event::SelectedText { id, token, text } => {
-                    if token != self.selection_token
-                        || !self.selection.as_ref().is_some_and(|s| s.document == id)
-                    {
-                        continue;
-                    }
-                    self.selection_ready = true;
-                    match text {
-                        Ok(text) => {
-                            self.selected_text = text;
-                            ui.set_text_selected(!self.selected_text.is_empty());
-                            ui.set_status(if self.selected_text.is_empty() {
-                                "No selectable text in this region".into()
-                            } else {
-                                format!(
-                                    "{} characters selected — Ctrl+C to copy",
-                                    self.selected_text.chars().count()
-                                )
-                                .into()
-                            });
-                            if self.copy_when_ready {
-                                self.copy_when_ready = false;
-                                self.copy_text(ui);
-                            }
-                        }
-                        Err(message) => {
-                            ui.set_status(format!("Text selection failed: {message}").into())
-                        }
-                    }
-                }
+                Event::PageText(id, page, text) => self.page_text_loaded(ui, id, page, text),
                 Event::CopySaved(id, result) => match result {
                     Ok(path) => {
                         ui.set_status(format!("Saved unchanged PDF to {}", path.display()).into());
@@ -3945,10 +3823,11 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         let page = page.max(0) as usize;
         state.handle_page_selection(&window, page, (x0, y0), (x1, y1), complete);
     });
+    callback!(on_select_word, |state, window, page, x, y| {
+        state.select_word(&window, page.max(0) as usize, (x, y));
+    });
     callback!(on_select_page_text, |state, window| {
-        if let Some(page) = state.tabs.get(state.active).map(|t| t.view.page) {
-            state.select_text(&window, page, (0.0, 0.0), (1.0, 1.0), true);
-        }
+        state.select_page(&window);
     });
     callback!(on_hover_page, |state, window, page, x, y| {
         state.hover_link(&window, page.max(0) as usize, (x, y));

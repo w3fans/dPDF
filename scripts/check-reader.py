@@ -54,8 +54,8 @@ def main():
                                 text=True, capture_output=True, check=True, timeout=30)
         return json.loads(result.stdout)
 
-    def select(path, rect):
-        result = subprocess.run([binary, '--probe-select', str(path), '1', *map(str, rect)], env=env,
+    def select(path, points):
+        result = subprocess.run([binary, '--probe-select', str(path), '1', *map(str, points)], env=env,
                                 text=True, capture_output=True, check=True, timeout=30)
         return json.loads(result.stdout)['text']
 
@@ -87,18 +87,24 @@ def main():
                     reference = rect
                 expected = rotate(reference, degrees)
                 assert all(abs(a - b) < 0.001 for a, b in zip(rect, expected)), (cropped, degrees, rect, expected)
-                x, y, width, height = rect
-                selected = select(path, [max(0, x-0.001), max(0, y-0.001), width+0.002, height+0.002])
+                # Drag along the middle of the phrase, then back, in its own direction.
+                x, y, width, height = reference
+                ends = [rotate([x + offset, y + height / 2, 0, 0], degrees)[:2] for offset in (0, width)]
+                selected = select(path, ends[0] + ends[1])
+                assert select(path, ends[1] + ends[0]) == selected, (cropped, degrees)
                 assert selected.strip() == 'payment due', (cropped, degrees, selected)
-                assert 'Authorized signature:' in select(path, [0, 0, 1, 1])
-                assert not select(path, rotate([0.01, 0.5, 0.1, 0.1], degrees)).strip()
+                corners = [rotate([value, value, 0, 0], degrees)[:2] for value in (0, 1)]
+                whole = select(path, corners[0] + corners[1])
+                assert 'Search for payment' in whole and 'Authorized signature:' in whole, whole
+                # Points in one empty area snap to the same place in the text.
+                assert not select(path, rotate([0.01, 0.5, 0, 0], degrees)[:2] + rotate([0.02, 0.5, 0, 0], degrees)[:2])
             print(f"PASS: highlight geometry at 0/90/180/270 degrees, cropped={cropped}")
-        print('PASS: bounded text selection at all intrinsic rotations/crop offsets; full-page and empty regions')
-        for rect in ([0, 0, 0, 0.1], [0, 0, float('nan'), 0.1], [0.9, 0.9, 0.5, 0.5]):
+        print('PASS: text selection in both drag directions at all intrinsic rotations/crop offsets')
+        for rect in ([0, 0, 1.5, 0.1], [0, 0, float('nan'), 0.1], [-0.5, 0.9, 0.5, 0.5]):
             result = subprocess.run([binary, '--probe-select', str(plain), '1', *map(str, rect)], env=env,
                                     text=True, capture_output=True, timeout=30)
             assert result.returncode != 0, rect
-        print('PASS: malformed, empty and out-of-page selection rectangles rejected')
+        print('PASS: malformed and out-of-page selection points rejected')
 
         outline = folder / "broken-bookmarks.pdf"
         outline.write_bytes(bookmark_fixture())

@@ -246,6 +246,7 @@ export component Workspace inherits Window {
     callback hover-page(int, float, float);
     callback select-text(int, float, float, float, float, bool);
     callback copy-text();
+    callback select-word(int, float, float);
     callback select-page-text();
     callback clear-selection();
     pure callback can-drop-page(data-transfer) -> bool;
@@ -780,6 +781,9 @@ export component Workspace inherits Window {
                             if tile.ready: Image { source: tile.bitmap; width: parent.width; height: parent.height; image-fit: fill; }
                             if !tile.ready: Text { text: "Page " + (tile.page + 1); color: #737b87; horizontal-alignment: center; vertical-alignment: center; }
                             TouchArea {
+                                property <bool> double-click;
+                                // Slint reports this just before the button release.
+                                double-clicked => { self.double-click = abs(self.mouse-x - self.pressed-x) < 4px && abs(self.mouse-y - self.pressed-y) < 4px; }
                                 mouse-cursor: root.mark-pending || (root.review-visible && root.review-tool>0) ? crosshair : root.link-hover ? pointer : text;
                                 pointer-event(event) => {
                                     if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
@@ -788,6 +792,10 @@ export component Workspace inherits Window {
                                     }
                                     if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
                                         root.select-text(tile.page, self.pressed-x / self.width, self.pressed-y / self.height, self.mouse-x / self.width, self.mouse-y / self.height, true);
+                                        if (self.double-click) {
+                                            self.double-click = false;
+                                            root.select-word(tile.page, self.mouse-x / self.width, self.mouse-y / self.height);
+                                        }
                                     }
                                     if (event.kind == PointerEventKind.cancel) { root.clear-selection(); }
                                     if (event.kind == PointerEventKind.move && !self.pressed) { root.hover-page(tile.page, self.mouse-x / self.width, self.mouse-y / self.height); }
@@ -824,7 +832,7 @@ export component Workspace inherits Window {
                         for marker in root.selection-markers: Rectangle {
                             x: marker.px * 1px; y: marker.py * 1px;
                             width: marker.pw * 1px; height: marker.ph * 1px;
-                            background: #4588dd50; border-color: #3d7ed1; border-width: 1px;
+                            background: #4588dd50;
                         }
                         for remark in root.review-tiles: Rectangle {
                             x:remark.px*1px;y:remark.py*1px;width:remark.pw*1px;height:remark.ph*1px;
