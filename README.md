@@ -5,7 +5,7 @@
 A compact native PDF workspace for Fedora Linux and Windows. Rust core, Slint UI,
 PDFium rendering, and qpdf page assembly. No Electron.
 
-**Current version: 0.2.2 — stable.**
+**Current version: 0.2.3 — stable.**
 
 dPDF-owned code is [Apache-2.0](LICENSE). Open-source application distributions
 use Slint's GPL-3.0-only option with attribution; dependencies retain their own terms. See

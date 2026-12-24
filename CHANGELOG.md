@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.3 - 2026-12-24 - Stable
+
 - Select text along its lines when dragging instead of by rectangle, with the highlight following the pointer.
 
 - Double-click a word to select it.
