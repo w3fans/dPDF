@@ -95,6 +95,48 @@ fn timestamp() -> u64 {
         .as_secs()
 }
 
+/// Suggest a white level for a newly imported photo or scan from the paper around the mark.
+///
+/// The outer 5% of the image is treated as paper. Its darker tail, minus a small
+/// margin, becomes the white level, so shaded or grey phone-photo paper is removed while
+/// ink in the middle is kept. Clean white scans and images that are already transparent
+/// keep the 245 default. The result stays within 170..=245.
+pub fn suggested_white_level(image: &DynamicImage) -> u8 {
+    const DEFAULT: u8 = 245;
+    let rgba = image.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    if width < 8 || height < 8 {
+        return DEFAULT;
+    }
+    let band_x = (width / 20).max(1);
+    let band_y = (height / 20).max(1);
+    let mut histogram = [0u64; 256];
+    let mut samples = 0u64;
+    for (x, y, pixel) in rgba.enumerate_pixels() {
+        let border = x < band_x || x >= width - band_x || y < band_y || y >= height - band_y;
+        if border && pixel.0[3] >= 128 {
+            histogram[pixel.0[..3].iter().copied().min().unwrap_or(255) as usize] += 1;
+            samples += 1;
+        }
+    }
+    // Mostly transparent edges mean the background was already removed.
+    let border_pixels = 2 * (band_x as u64 * height as u64 + band_y as u64 * width as u64);
+    if samples * 2 < border_pixels {
+        return DEFAULT;
+    }
+    let target = samples / 10;
+    let mut seen = 0;
+    let mut paper = 255;
+    for (value, count) in histogram.iter().enumerate() {
+        seen += count;
+        if seen > target {
+            paper = value;
+            break;
+        }
+    }
+    paper.saturating_sub(8).clamp(170, DEFAULT as usize) as u8
+}
+
 /// White-matte removal uses the darkest channel as opacity, preserving colored ink
 /// and removing its white fringe. Existing source alpha is multiplied, never made opaque.
 pub fn cleanup(source: &DynamicImage, settings: &Cleanup) -> Result<RgbaImage> {
@@ -777,6 +819,78 @@ fn read_settings(path: Option<PathBuf>) -> Result<Cleanup> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn suggested_white_level_removes_shaded_photo_paper_but_keeps_ink() {
+        // Off-white paper that darkens to the right, like a phone photo, with dark and pale ink.
+        let mut photo = RgbaImage::new(400, 160);
+        for (x, y, pixel) in photo.enumerate_pixels_mut() {
+            let shade = 232 - (x * 20 / 400) as u8 - ((x * 7 + y * 13) % 5) as u8;
+            *pixel = Rgba([shade, shade - 2, shade - 8, 255]);
+            if (60..340).contains(&x) && (70..80).contains(&y) {
+                *pixel = Rgba([20, 30, 120, 255]);
+            }
+            if (60..340).contains(&x) && (100..110).contains(&y) {
+                *pixel = Rgba([120, 160, 230, 255]);
+            }
+        }
+        let image = DynamicImage::ImageRgba8(photo);
+        let white = suggested_white_level(&image);
+        assert!((170..=200).contains(&white), "{white}");
+        let settings = Cleanup {
+            white_level: white,
+            ..Cleanup::default()
+        };
+        let cleaned = cleanup(&image, &settings).unwrap();
+        let paper = [
+            (5, 5),
+            (395, 5),
+            (5, 155),
+            (395, 155),
+            (200, 40),
+            (390, 130),
+        ];
+        assert!(
+            paper
+                .iter()
+                .all(|&(x, y)| cleaned.get_pixel(x, y).0[3] == 0)
+        );
+        assert!(cleaned.get_pixel(200, 75).0[3] > 200);
+        assert!(cleaned.get_pixel(200, 105).0[3] > 0);
+        // The 245 default leaves that paper visible, which is why imports use the suggestion.
+        let default = cleanup(&image, &Cleanup::default()).unwrap();
+        assert!(paper.iter().all(|&(x, y)| default.get_pixel(x, y).0[3] > 0));
+    }
+
+    #[test]
+    fn suggested_white_level_keeps_default_for_clean_or_transparent_images() {
+        let mut scan = RgbaImage::from_pixel(300, 120, Rgba([255, 255, 255, 255]));
+        for x in 40..260 {
+            scan.put_pixel(x, 60, Rgba([0, 0, 0, 255]));
+        }
+        assert_eq!(suggested_white_level(&DynamicImage::ImageRgba8(scan)), 245);
+        let mut cut_out = RgbaImage::from_pixel(300, 120, Rgba([200, 200, 200, 0]));
+        for x in 40..260 {
+            cut_out.put_pixel(x, 60, Rgba([0, 0, 0, 255]));
+        }
+        assert_eq!(
+            suggested_white_level(&DynamicImage::ImageRgba8(cut_out)),
+            245
+        );
+        // A large pale stamp must not be mistaken for paper.
+        let mut stamp = RgbaImage::from_pixel(200, 200, Rgba([245, 245, 245, 255]));
+        for (x, y, pixel) in stamp.enumerate_pixels_mut() {
+            let distance = ((x as i32 - 100).pow(2) + (y as i32 - 100).pow(2)) as f32;
+            if (60.0..90.0).contains(&distance.sqrt()) {
+                *pixel = Rgba([120, 160, 230, 255]);
+            }
+        }
+        assert!(suggested_white_level(&DynamicImage::ImageRgba8(stamp)) >= 235);
+        assert_eq!(
+            suggested_white_level(&DynamicImage::ImageRgba8(RgbaImage::new(4, 4))),
+            245
+        );
+    }
 
     #[test]
     fn missing_mark_library_is_empty_but_unreadable_roots_are_errors() {

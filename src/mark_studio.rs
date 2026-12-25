@@ -549,10 +549,15 @@ impl State {
                                 MarkKind::Other => 3,
                             },
                         );
-                        let settings = asset
-                            .as_ref()
-                            .map(|a| a.cleanup.clone())
-                            .unwrap_or_default();
+                        // Saved marks keep their own settings; new imports start from the photo's paper.
+                        let settings =
+                            asset
+                                .as_ref()
+                                .map(|a| a.cleanup.clone())
+                                .unwrap_or_else(|| crate::marks::Cleanup {
+                                    white_level: crate::marks::suggested_white_level(&source.image),
+                                    ..Default::default()
+                                });
                         ui.set_angle(settings.deskew_degrees);
                         ui.set_remove_white(settings.remove_white);
                         ui.set_white_level(settings.white_level as f32);
