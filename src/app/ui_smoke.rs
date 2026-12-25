@@ -7,6 +7,15 @@ mod print_helper;
 mod protected_pages;
 mod selection;
 
+/// Compare a reopened tab with a requested output. The app canonicalizes opened
+/// paths, which on Windows adds the `\\?\` prefix that the requested path lacks.
+fn same_file(opened: &std::path::Path, requested: &std::path::Path) -> bool {
+    match (opened.canonicalize(), requested.canonicalize()) {
+        (Ok(opened), Ok(requested)) => opened == requested,
+        _ => opened == requested,
+    }
+}
+
 // Explicit diagnostic mode: exercises a real desktop window and exits. It never prints.
 #[derive(Default)]
 pub(super) struct SmokeCheck {

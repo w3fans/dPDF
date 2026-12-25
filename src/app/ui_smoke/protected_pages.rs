@@ -133,7 +133,11 @@ impl SmokeCheck {
                     );
                     println!("protected-pages: destination alias refused before publication");
                 } else {
-                    if !app.tabs.iter().any(|tab| tab.info.path == destination) {
+                    if !app
+                        .tabs
+                        .iter()
+                        .any(|tab| super::same_file(&tab.info.path, &destination))
+                    {
                         // Export completion precedes asynchronous reopening.
                         anyhow::ensure!(
                             !app.opening.is_empty(),

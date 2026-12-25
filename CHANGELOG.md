@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix the Windows desktop UI checks for protected page operations and helper retries: they compared the reopened output with the requested path, but the app opens canonical `\\?\` paths on Windows, so the check could never pass there.
 - Mark studio: a newly imported photo or scan now starts with a White level taken from the paper around the mark. Typical phone photos have grey or shaded paper that the old fixed 245 default left visible as a box. Clean white scans, cut-out PNGs and saved marks keep their settings.
 - Add the v0.4.0 owner checklist for Scenarios B and C and update the requirements matrix for the new external-engine and signature-detection checks.
 - Check that the reader detects existing digital signatures (zero, one or two signature fields), which decides whether page edits, marks and review saves warn that signatures will be invalidated.
