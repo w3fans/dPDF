@@ -110,7 +110,7 @@ impl SmokeCheck {
                 5 if !app.export_pending
                     && !ui.get_export_busy()
                     && ui.get_review_ready()
-                    && app.tabs[app.active].info.path == destination
+                    && super::same_file(&app.tabs[app.active].info.path, &destination)
                     && app.tabs[app.active].info.pages.len() == 55 =>
                 {
                     println!(
