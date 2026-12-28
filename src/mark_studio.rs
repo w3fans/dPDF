@@ -22,6 +22,7 @@ enum Reply {
         source: Arc<MarkSource>,
         asset: Option<Asset>,
         name: String,
+        settings: Cleanup,
         preview: RgbaImage,
     },
     Preview {
@@ -74,6 +75,26 @@ pub struct StudioSession {
     ui: MarkStudioWindow,
     state: Rc<RefCell<State>>,
     _timer: slint::Timer,
+}
+
+/// Finish loading a source. This reads image pixels, so it belongs in a background job.
+fn opened(source: MarkSource, asset: Option<Asset>, name: String) -> Reply {
+    // Saved marks keep their own settings; new imports start from the photo's paper.
+    let settings = match &asset {
+        Some(asset) => asset.cleanup.clone(),
+        None => Cleanup {
+            white_level: marks::suggested_white_level(&source.image),
+            ..Default::default()
+        },
+    };
+    let preview = source.image.thumbnail(1000, 700).to_rgba8();
+    Reply::Opened {
+        source: Arc::new(source),
+        asset,
+        name,
+        settings,
+        preview,
+    }
 }
 
 fn image(image: RgbaImage) -> slint::Image {
@@ -166,14 +187,7 @@ impl State {
             .into_owned();
         ui.set_status("Reading image…".into());
         self.job(ui, move || {
-            let source = Arc::new(marks::read_image(&path)?);
-            let preview = source.image.thumbnail(1000, 700).to_rgba8();
-            Ok(Reply::Opened {
-                source,
-                asset,
-                name,
-                preview,
-            })
+            Ok(opened(marks::read_image(&path)?, asset, name))
         });
     }
 
@@ -186,18 +200,12 @@ impl State {
             let image = arboard::Clipboard::new()?
                 .get_image()
                 .context("Clipboard does not contain an available image")?;
-            let source = Arc::new(marks::source_from_rgba(
+            let source = marks::source_from_rgba(
                 image.width.try_into()?,
                 image.height.try_into()?,
                 image.bytes.into_owned(),
-            )?);
-            let preview = source.image.thumbnail(1000, 700).to_rgba8();
-            Ok(Reply::Opened {
-                source,
-                asset: None,
-                name: "Clipboard image".into(),
-                preview,
-            })
+            )?;
+            Ok(opened(source, None, "Clipboard image".into()))
         });
     }
 
@@ -510,6 +518,7 @@ impl State {
                         source,
                         asset,
                         name,
+                        settings,
                         preview,
                     }) => {
                         ui.set_original(image(preview));
@@ -549,15 +558,6 @@ impl State {
                                 MarkKind::Other => 3,
                             },
                         );
-                        // Saved marks keep their own settings; new imports start from the photo's paper.
-                        let settings =
-                            asset
-                                .as_ref()
-                                .map(|a| a.cleanup.clone())
-                                .unwrap_or_else(|| crate::marks::Cleanup {
-                                    white_level: crate::marks::suggested_white_level(&source.image),
-                                    ..Default::default()
-                                });
                         ui.set_angle(settings.deskew_degrees);
                         ui.set_remove_white(settings.remove_white);
                         ui.set_white_level(settings.white_level as f32);
@@ -1040,4 +1040,60 @@ pub fn smoke(fixture: PathBuf) -> Result<()> {
         bail!(error);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opened_settings(asset: Option<Asset>) -> Cleanup {
+        let source = marks::source_from_rgba(40, 20, [200, 200, 200, 255].repeat(800)).unwrap();
+        match opened(source, asset, "Paper".into()) {
+            Reply::Opened { settings, .. } => settings,
+            _ => panic!("opening an image must return its cleanup settings"),
+        }
+    }
+
+    #[test]
+    fn new_images_arrive_with_a_suggested_white_level() {
+        assert_eq!(
+            opened_settings(None),
+            Cleanup {
+                white_level: 192,
+                ..Default::default()
+            }
+        );
+    }
+
+    #[test]
+    fn saved_marks_arrive_with_their_own_cleanup() {
+        let cleanup = Cleanup {
+            crop: Some(Crop {
+                x: 1,
+                y: 2,
+                width: 30,
+                height: 10,
+            }),
+            deskew_degrees: 1.5,
+            remove_white: false,
+            white_level: 233,
+            black_level: 12,
+        };
+        let asset = Asset {
+            schema_version: 1,
+            id: "asset-test".into(),
+            name: "Saved".into(),
+            kind: MarkKind::Stamp,
+            notes: String::new(),
+            source_format: "PNG".into(),
+            pixels: (30, 10),
+            preferred_width_mm: 45.0,
+            preferred_height_mm: 15.0,
+            aspect_locked: true,
+            cleanup: cleanup.clone(),
+            imported_at: 0,
+            last_used_at: None,
+        };
+        assert_eq!(opened_settings(Some(asset)), cleanup);
+    }
 }
