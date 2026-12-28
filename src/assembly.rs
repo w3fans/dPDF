@@ -668,6 +668,20 @@ fn export_plan_inner(
         Some(metadata) => metadata.restore(&temporary, scratch.path(), cancel)?,
         None => None,
     };
+    if plan.source_count() > 1 {
+        let assembled = inspect_metadata_cancellable(&temporary, cancel)?;
+        let repairs = appearance_alias_updates(&assembled);
+        if !repairs.is_empty() {
+            rewrite_metadata(
+                &temporary,
+                scratch.path(),
+                repairs,
+                "Repair copied form appearances",
+                "preserve",
+                cancel,
+            )?;
+        }
+    }
     run_qpdf_cancellable(
         Command::new(&executable)
             .arg("--check")
@@ -713,6 +727,108 @@ fn export_plan_inner(
     })
 }
 
+/// qpdf renames clashing form resources of copied annotations (for example `/Helv`
+/// to `/Helv_1`) but, with stream data preserved, cannot rewrite the appearance
+/// content, which still names `/Helv`. Poppler then draws no field text. Give each such
+/// appearance stream its original name back as an alias of the same resource. Page
+/// content streams are not touched.
+fn appearance_alias_updates(document: &Value) -> serde_json::Map<String, Value> {
+    let mut changes = serde_json::Map::new();
+    let Some(objects) = document.pointer("/qpdf/1").and_then(Value::as_object) else {
+        return changes;
+    };
+    let entry = |reference: &str| objects.get(&format!("obj:{reference}"));
+    let resolve = |value: &Value| -> Option<Value> {
+        match value.as_str() {
+            Some(reference) if reference.ends_with(" R") => {
+                let found = entry(reference)?;
+                found
+                    .get("value")
+                    .or_else(|| found.pointer("/stream/dict"))
+                    .cloned()
+            }
+            _ => Some(value.clone()),
+        }
+    };
+    let mut streams = std::collections::BTreeSet::new();
+    for object in objects.values() {
+        let Some(annotation) = object.get("value").and_then(Value::as_object) else {
+            continue;
+        };
+        if !annotation.contains_key("/Rect") {
+            continue;
+        }
+        let Some(Value::Object(appearance)) = annotation.get("/AP").and_then(resolve) else {
+            continue;
+        };
+        for key in ["/N", "/R", "/D"] {
+            let states = match appearance.get(key) {
+                Some(Value::String(reference)) => match entry(reference) {
+                    Some(found) if found.get("stream").is_some() => {
+                        streams.insert(reference.clone());
+                        continue;
+                    }
+                    Some(found) => found.get("value").cloned(),
+                    None => None,
+                },
+                Some(states) => Some(states.clone()),
+                None => None,
+            };
+            if let Some(Value::Object(states)) = states {
+                streams.extend(states.values().filter_map(Value::as_str).map(str::to_owned));
+            }
+        }
+    }
+    for reference in streams {
+        let Some(Value::Object(dictionary)) = entry(&reference)
+            .and_then(|found| found.pointer("/stream/dict"))
+            .cloned()
+        else {
+            continue;
+        };
+        let Some(Value::Object(resources)) = dictionary.get("/Resources").and_then(resolve) else {
+            continue;
+        };
+        let mut updated = resources.clone();
+        let mut changed = false;
+        for (category, names) in &resources {
+            let Some(Value::Object(mut names)) = resolve(names) else {
+                continue;
+            };
+            let renamed: Vec<_> = names
+                .iter()
+                .filter_map(|(name, target)| {
+                    let (base, suffix) = name.strip_prefix('/')?.rsplit_once('_')?;
+                    (!base.is_empty()
+                        && !suffix.is_empty()
+                        && suffix.bytes().all(|byte| byte.is_ascii_digit()))
+                    .then(|| (format!("/{base}"), target.clone()))
+                })
+                .collect();
+            let mut added = false;
+            for (base, target) in renamed {
+                if !names.contains_key(&base) {
+                    names.insert(base, target);
+                    added = true;
+                }
+            }
+            if added {
+                updated.insert(category.clone(), Value::Object(names));
+                changed = true;
+            }
+        }
+        if changed {
+            let mut dictionary = dictionary;
+            dictionary.insert("/Resources".into(), Value::Object(updated));
+            changes.insert(
+                format!("obj:{reference}"),
+                json!({ "stream": { "dict": dictionary } }),
+            );
+        }
+    }
+    changes
+}
+
 pub(crate) fn rewrite_metadata(
     input: &Path,
     scratch: &Path,
@@ -744,6 +860,39 @@ pub(crate) fn rewrite_metadata(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn renamed_copied_appearance_resources_get_their_original_names_back() {
+        let document = json!({"qpdf": [{"jsonversion": 2}, {
+            "obj:1 0 R": {"value": {"/Type": "/Annot", "/Subtype": "/Widget", "/Rect": [0, 0, 10, 10],
+                "/DA": "(/Helv_1 12 Tf 0 g)", "/AP": {"/N": "2 0 R"}}},
+            "obj:2 0 R": {"stream": {"dict": {"/Subtype": "/Form", "/Length": 40,
+                "/Resources": {"/Font": {"/Helv_1": "5 0 R"}, "/ProcSet": ["/PDF"]}}}},
+            "obj:3 0 R": {"value": {"/Subtype": "/Widget", "/Rect": [0, 0, 9, 9],
+                "/AP": {"/N": {"/Yes": "4 0 R", "/Off": "6 0 R"}}}},
+            "obj:4 0 R": {"stream": {"dict": {"/Resources": "7 0 R"}}},
+            "obj:6 0 R": {"stream": {"dict": {"/Resources": {"/Font": {"/F1": "5 0 R"}}}}},
+            "obj:7 0 R": {"value": {"/Font": "8 0 R"}},
+            "obj:8 0 R": {"value": {"/ZaDb_2": "9 0 R", "/F_x": "9 0 R"}},
+            // A page is not an annotation even though it has resources.
+            "obj:10 0 R": {"value": {"/Type": "/Page", "/Resources": {"/Font": {"/F_1": "5 0 R"}}}},
+            // An appearance that already owns the base name is left alone.
+            "obj:11 0 R": {"value": {"/Rect": [0, 0, 1, 1], "/AP": {"/N": "12 0 R"}}},
+            "obj:12 0 R": {"stream": {"dict": {"/Resources": {"/Font": {"/Helv": "5 0 R", "/Helv_1": "9 0 R"}}}}}
+        }]});
+        let changes = appearance_alias_updates(&document);
+        assert_eq!(changes.len(), 2, "{changes:?}");
+        let fonts = &changes["obj:2 0 R"]["stream"]["dict"]["/Resources"]["/Font"];
+        assert_eq!(fonts["/Helv"], "5 0 R");
+        assert_eq!(fonts["/Helv_1"], "5 0 R");
+        assert_eq!(
+            changes["obj:2 0 R"]["stream"]["dict"]["/Resources"]["/ProcSet"],
+            json!(["/PDF"])
+        );
+        let indirect = &changes["obj:4 0 R"]["stream"]["dict"]["/Resources"]["/Font"];
+        assert_eq!(indirect["/ZaDb"], "9 0 R");
+        assert!(indirect.get("/F").is_none());
+        assert!(appearance_alias_updates(&json!({})).is_empty());
+    }
     #[test]
     fn staged_exports_preserve_destination_until_publication_and_recheck_aliases() {
         let folder = tempfile::tempdir().unwrap();
