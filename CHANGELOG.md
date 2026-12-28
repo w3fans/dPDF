@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.5 - 2026-12-28 - Stable
+
 - Fit document tabs, tools, page entry and zoom into one 36 px row. Open the document list to switch or close tabs. Narrow windows put Save and Print in the tools menu. View can restore the sidebar and status bar.
 - Preserve the active tab’s drafts and reset page and print ranges when switching documents. Keep export warnings visible even if the saved file cannot reopen.
 - Editing Find clears old results. F3 starts at the first new match and Shift+F3 at the last. Ignore blank searches.

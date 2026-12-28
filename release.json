@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "version": "0.2.4",
-  "tag": "v0.2.4",
-  "previous_version": "0.2.3",
+  "version": "0.2.5",
+  "tag": "v0.2.5",
+  "previous_version": "0.2.4",
   "channel": "stable",
-  "notes": "docs/releases/v0.2.4.md"
+  "notes": "docs/releases/v0.2.5.md"
 }
