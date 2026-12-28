@@ -125,7 +125,7 @@ The normal GNOME and Windows operator checks remain open.
 | ID | Status | Main files | Automated tests | Linux | Hosted Win | Windows test machine | User | Remaining / blocker |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-PAGE-1 insert PDF/image | Automated tests passed | `src/assembly.rs`, `src/image_pages.rs` | `check-pages.py` | ✓ | ✓ | ✓ v0.1.14 | – | External-viewer check |
-| R-PAGE-2 remove | Automated tests passed | `src/pages.rs` | `check-pages.py` | ✓ | ✓ | ✓ v0.1.14 | – | — |
+| R-PAGE-2 remove | Page content covered, expanded navigation checks added | `src/pages.rs`, `src/page_compatibility/outlines.rs` | `check-pages.py` (nested bookmarks and actions), `check-poppler.py` (complete outline) | prior corpus ✓ | prior corpus ✓ | ✓ v0.1.14 | – | Check deleted targets in desktop viewers |
 | R-PAGE-3 drag reorder | Automated tests passed in existing CI | `src/app.rs` | smoke thumbnail drag/edge scroll | ✓ X11, initialized Mutter | ✓ | – | – | [Cold 1× Mutter diagnostic timeout](planning/progress/T06-wayland-controls-2026-11-29.md) and real pointer acceptance remain open |
 | R-PAGE-4 extract | Automated tests passed | `src/assembly.rs` | `check-pages.py` (clean catalog) | ✓ | ✓ | ✓ v0.1.14 | – | — |
 | R-PAGE-5 merge | Page content is covered by the existing corpus | `src/assembly.rs`, `src/page_compatibility.rs` | `check-pages.py`, `check-page-compatibility.py` | ✓ | ✓ | ✓ v0.1.14 | – | Generated cases check calculation order and default PDF layer visibility. An edit that loses a required field or cannot preserve the layer configuration is refused. Exact integrated and Scenario B acceptance remain pending |

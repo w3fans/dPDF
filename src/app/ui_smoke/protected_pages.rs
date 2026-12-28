@@ -13,6 +13,7 @@ impl SmokeCheck {
                 matches!(
                     mode,
                     "unlock"
+                        | "link-warning"
                         | "cancel-first"
                         | "cancel-later"
                         | "close"
@@ -155,6 +156,16 @@ impl SmokeCheck {
                         !ui.get_password_required() && !ui.get_export_busy(),
                         "Success retained a prompt or busy state"
                     );
+                    if mode == "link-warning" {
+                        anyhow::ensure!(
+                            super::same_file(&app.tabs[app.active].info.path, &destination)
+                                && ui
+                                    .get_status()
+                                    .contains("1 link to a missing page was removed"),
+                            "Missing warning after reopening the exported copy: {}",
+                            ui.get_status()
+                        );
+                    }
                     if mode == "queue" {
                         anyhow::ensure!(
                             self.protected_saved_text && app.tabs.len() == 3,

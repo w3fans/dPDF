@@ -2,6 +2,7 @@
 mod calculations;
 mod layers;
 mod links;
+mod outlines;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value, json};
@@ -41,24 +42,40 @@ pub(crate) struct PageMetadata {
     replacement_labels: Vec<(usize, PageLabel)>,
     calculations: calculations::FormCalculations,
     layers: layers::Layers,
-    removed_links: usize,
+    /// Links and opening views left out because their page is not in the copy.
+    pub(crate) removed_links: usize,
+    pub(crate) removed_bookmark_targets: usize,
 }
 
 struct PageLinks {
     output_page: usize,
-    targets: BTreeMap<(usize, usize), LinkTarget>,
+    targets: BTreeMap<LinkSlot, LinkTarget>,
 }
 
 #[derive(Default)]
 struct ReplacementNavigation {
     links: Vec<PageLinks>,
-    opening_views: BTreeMap<usize, NavigationTarget>,
+    catalog_targets: BTreeMap<CatalogTarget, NavigationTarget>,
 }
 
 impl ReplacementNavigation {
     fn is_empty(&self) -> bool {
-        self.links.is_empty() && self.opening_views.is_empty()
+        self.links.is_empty() && self.catalog_targets.is_empty()
     }
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum CatalogTarget {
+    Opening(usize),
+    Legacy(String),
+    Named(String),
+    BookmarkAction(usize, usize),
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum LinkSlot {
+    PageAction(String, usize),
+    Annotation(usize, usize),
 }
 
 struct LinkTarget {
@@ -117,7 +134,9 @@ pub(crate) fn inspect_sources(
                 .collect(),
             preserve_catalog: primary,
         };
-        retained.removed_links += links::normalize(path, scratch, &mut document, &scope, cancel)?;
+        let removed = links::normalize(path, scratch, &mut document, &scope, cancel)?;
+        retained.removed_links += removed.links;
+        retained.removed_bookmark_targets += removed.bookmarks;
         if used_sources.contains(&index) || (index == 0 && preserve_catalog) {
             retained.layers.capture(
                 &document,
@@ -407,13 +426,17 @@ impl<'a> Graph<'a> {
     }
     /// Look a name up once per document: long reports can hold thousands of
     /// links into an equally long name tree.
-    fn named(&mut self, name: &str) -> Result<Option<&'a Value>> {
+    fn load_names(&mut self) -> Result<()> {
         if self.names.is_none() {
             let mut names = HashMap::new();
             let catalog = self.resolve(&self.catalog["/Names"])?;
             self.index_names(&catalog["/Dests"], &mut names, 0)?;
             self.names = Some(names);
         }
+        Ok(())
+    }
+    fn named(&mut self, name: &str) -> Result<Option<&'a Value>> {
+        self.load_names()?;
         Ok(self
             .names
             .as_ref()
@@ -443,22 +466,22 @@ impl<'a> Graph<'a> {
         if !primary_catalog {
             return Ok(&NULL);
         }
-        // Old catalog /Dests uses PDF name keys; name-tree keys are PDF strings.
-        let legacy_key = if name.starts_with('/') {
-            name.to_owned()
-        } else if let Some(text) = name.strip_prefix("u:") {
-            format!("/{text}")
-        } else {
-            String::new()
-        };
-        if let Some(legacy) = self.catalog.get("/Dests") {
-            let legacy = self.resolve(legacy)?;
-            if let Some(target) = legacy.get(&legacy_key) {
-                return self.destination(target, depth + 1, primary_catalog);
+        // A string selects the name tree. A PDF name selects legacy /Dests.
+        // Producers sometimes use the other representation, so only fall back
+        // when there is no entry in the correct namespace.
+        let legacy = self.resolve(&self.catalog["/Dests"])?;
+        let target = if let Some(text) = name.strip_prefix('/') {
+            match legacy.get(name) {
+                Some(target) => Some(target),
+                None => self.named(&format!("u:{text}"))?,
             }
-        }
-        let lookup = name.strip_prefix('/').map(|text| format!("u:{text}"));
-        match self.named(lookup.as_deref().unwrap_or(name))? {
+        } else {
+            self.named(name)?.or_else(|| {
+                name.strip_prefix("u:")
+                    .and_then(|text| legacy.get(format!("/{text}")))
+            })
+        };
+        match target {
             Some(target) => self.destination(target, depth + 1, primary_catalog),
             None => Ok(&NULL),
         }
@@ -512,14 +535,81 @@ impl<'a> Graph<'a> {
             Ok(())
         })
     }
+    // A named destination may be used by another document even if the
+    // current PDF has no annotation referring to it. Track it independently.
+    fn visit_catalog_targets(
+        &mut self,
+        document: &'a Value,
+        mut visit: impl FnMut(CatalogTarget, &'a Value) -> Result<()>,
+    ) -> Result<()> {
+        self.visit_opening_views(|index, value| visit(CatalogTarget::Opening(index), value))?;
+        if let Some(entries) = self.resolve(&self.catalog["/Dests"])?.as_object() {
+            for (key, value) in entries {
+                visit(
+                    CatalogTarget::Legacy(key.clone()),
+                    self.destination(value, 0, true)?,
+                )?;
+            }
+        }
+        self.load_names()?;
+        let entries: Vec<_> = self
+            .names
+            .iter()
+            .flat_map(|names| names.iter())
+            .map(|(&key, &value)| (key, value))
+            .collect();
+        for (key, value) in entries {
+            visit(
+                CatalogTarget::Named(key.to_owned()),
+                self.destination(value, 0, true)?,
+            )?;
+        }
+        // page_bookmarks handles each primary /Dest and /A. Actions after
+        // that first one can independently refer to a replaced page.
+        let mut stack: Vec<_> = document["outlines"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .rev()
+            .collect();
+        let mut index = 0;
+        while let Some(node) = stack.pop() {
+            let item = self.resolve(&node["object"])?;
+            let action = self.resolve(&item["/A"])?;
+            if let Some(next) = action.get("/Next") {
+                let mut ordinal = 0;
+                self.action(next, 0, true, &mut |destination| {
+                    visit(CatalogTarget::BookmarkAction(index, ordinal), destination)?;
+                    ordinal += 1;
+                    Ok(())
+                })?;
+            }
+            index += 1;
+            if let Some(kids) = node["kids"].as_array() {
+                stack.extend(kids.iter().rev());
+            }
+        }
+        Ok(())
+    }
+
     fn visit_page_links(
         &mut self,
         page: &'a Value,
         primary_catalog: bool,
-        mut visit: impl FnMut((usize, usize), &'a Value, &'a Value) -> Result<()>,
+        mut visit: impl FnMut(LinkSlot, &'a Value, &'a Value) -> Result<()>,
     ) -> Result<()> {
         self.step(0)?;
         let dictionary = self.resolve(page.get("object").context("Missing page reference")?)?;
+        if let Some(actions) = self.resolve(&dictionary["/AA"])?.as_object() {
+            for (trigger, action) in actions {
+                let mut ordinal = 0;
+                self.action(action, 0, primary_catalog, &mut |destination| {
+                    let slot = LinkSlot::PageAction(trigger.clone(), ordinal);
+                    ordinal += 1;
+                    visit(slot, &NULL, destination)
+                })?;
+            }
+        }
         let Some(annotations) = dictionary.get("/Annots") else {
             return Ok(());
         };
@@ -541,7 +631,7 @@ impl<'a> Graph<'a> {
             ensure!(annotation.is_object(), "Invalid page annotation dictionary");
             let mut ordinal = 0;
             let mut visit_destination = |destination| {
-                let location = (index, ordinal);
+                let location = LinkSlot::Annotation(index, ordinal);
                 ordinal += 1;
                 visit(location, annotation, destination)
             };
@@ -657,12 +747,12 @@ fn capture_navigation(
     let mut graph = Graph::new(document, cancel)?;
     let mut identity = Graph::new(document, cancel)?;
     let mut navigation = ReplacementNavigation::default();
-    graph.visit_opening_views(|ordinal, destination| {
+    graph.visit_catalog_targets(document, |ordinal, destination| {
         if let Some(&output_target) = destination[0]
             .as_str()
             .and_then(|reference| replaced.get(reference))
         {
-            navigation.opening_views.insert(
+            navigation.catalog_targets.insert(
                 ordinal,
                 NavigationTarget {
                     output_target,
@@ -765,12 +855,12 @@ impl PageMetadata {
         let mut graph = Graph::new(document, cancel)?;
         let mut identity = Graph::new(document, cancel)?;
         let mut seen = 0;
-        if !self.navigation.opening_views.is_empty() {
-            graph.visit_opening_views(|ordinal, destination| {
-                if let Some(target) = self.navigation.opening_views.get(&ordinal) {
+        if !self.navigation.catalog_targets.is_empty() {
+            graph.visit_catalog_targets(document, |ordinal, destination| {
+                if let Some(target) = self.navigation.catalog_targets.get(&ordinal) {
                     ensure!(
                         target.coordinates == link_coordinates(&mut identity, destination)?,
-                        "PDF opening view changed during page assembly"
+                        "Catalog destination changed during page assembly"
                     );
                     visit(
                         destination,
@@ -781,8 +871,8 @@ impl PageMetadata {
                 Ok(())
             })?;
             ensure!(
-                seen == self.navigation.opening_views.len(),
-                "PDF opening view disappeared during page assembly"
+                seen == self.navigation.catalog_targets.len(),
+                "Catalog destination disappeared during page assembly"
             );
         }
         for page in &self.navigation.links {
@@ -852,11 +942,6 @@ impl PageMetadata {
             Ok(())
         })?;
         patch_object_table(document, repairs, cancel)
-    }
-
-    /// Links and opening views left out because their page is not in the copy.
-    pub(crate) fn removed_links(&self) -> usize {
-        self.removed_links
     }
 
     pub(crate) fn restore(

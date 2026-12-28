@@ -74,6 +74,9 @@ def main():
         attached = root / 'attachment.pdf'
         attached.write_bytes(metadata.fixture(sample, 'attachment'))
         protected_attachment = encrypted('protected-attachment.pdf', source=attached)
+        linked = root / 'linked.pdf'
+        linked.write_bytes(metadata.fixture(sample, 'direct-link'))
+        protected_link = encrypted('protected-link.pdf', source=linked)
         oversized = root / 'over-budget.pdf'
         with oversized.open('wb') as stream:
             stream.write(b'%PDF-1.7\n')
@@ -98,6 +101,8 @@ def main():
                 # actual selected bytes with qpdf, and also check their decoded content.
                 secondary_streams[path] = streams(path, secret=secret)
                 assert streams(path, secret=secret, mode='--filtered-stream-data') == decoded_plain
+            # Replacing from just page 1 drops its link to page 2.
+            secondary_streams[protected_link] = streams(protected_link, secret=password)[:1]
             cases = [('replace', 'unlock', [locked], 1, 10),
                      ('insert', 'unlock', [locked], 1, 11),
                      ('merge', 'unlock', [locked, second], 2, 12),
@@ -113,7 +118,8 @@ def main():
                      ('merge', 'budget', [oversized], 0, None),
                      ('merge', 'destination-alias', [locked], 1, None),
                      ('merge', 'compatibility', [protected_attachment], 1, None),
-                     ('merge', 'alias', [locked], 1, 11)]
+                     ('merge', 'alias', [locked], 1, 11),
+                     ('replace', 'link-warning', [protected_link], 1, 10)]
             for index, (operation, mode, inputs, prompts, expected_pages) in enumerate(cases):
                 case = root / f'case-{index}'
                 case.mkdir()

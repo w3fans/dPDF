@@ -280,7 +280,7 @@ fn main() -> anyhow::Result<()> {
                 "Page assembly invalidates any existing cryptographic signatures in the result; source files are preserved."
             );
             let result = assembly::export(&sources, &operation, &output)?;
-            if let Some(note) = result.removed_links_note() {
+            if let Some(note) = result.navigation_note() {
                 eprintln!("{note}");
             }
             println!(

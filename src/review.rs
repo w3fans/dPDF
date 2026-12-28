@@ -906,6 +906,7 @@ impl Prepared {
             path: destination,
             pages: self.pages,
             removed_links: 0,
+            removed_bookmark_targets: 0,
         })
     }
 }

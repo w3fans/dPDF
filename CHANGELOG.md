@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep links, bookmarks and named destinations attached to the correct pages after editing. Remove stale jumps, preserve independent actions and report missing targets when reopening the saved copy.
 - Fix invisible field values after combining filled forms. When merged, replaced or inserted pages came from a form that uses the same font name as the original (for example two copies of one form), qpdf renamed the font for the copied fields but left their drawing unchanged, so Papers, Okular and other Poppler viewers showed those fields empty. dPDF now restores the name inside each affected field appearance; page content stays byte-identical.
 
 ## 0.2.4 - 2026-12-28 - Stable
