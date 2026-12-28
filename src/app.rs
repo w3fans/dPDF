@@ -142,12 +142,19 @@ struct Arrangement {
     plan: crate::pages::PagePlan,
 }
 
+#[derive(Default)]
+struct PendingOpen {
+    path: PathBuf,
+    view: Option<ViewState>,
+    notice: Option<String>,
+}
+
 pub struct Application {
     worker: pdf::Worker,
     tabs: Vec<Tab>,
     active: usize,
     next_id: u64,
-    opening: HashMap<u64, PathBuf>,
+    opening: HashMap<DocumentId, PendingOpen>,
     deferred_opens: VecDeque<DocumentId>,
     engine_error: Option<String>,
     generation: u64,
@@ -192,7 +199,6 @@ pub struct Application {
     about: Option<crate::about::Session>,
     pending_mark: Option<crate::mark_studio::StudioMark>,
     mark_export: Option<(u64, u64, ViewState, bool)>,
-    reopen_view: Option<(PathBuf, ViewState)>,
     recovery: Option<crate::recovery::Worker>,
     /// False for diagnostics that run without the user's recovery store.
     recovery_allowed: bool,
@@ -923,7 +929,13 @@ impl Application {
                         ui,
                         Command::OpenSnapshot(id, draft.source.clone(), draft.original.clone()),
                     ) {
-                        self.opening.insert(id, draft.source.clone());
+                        self.opening.insert(
+                            id,
+                            PendingOpen {
+                                path: draft.source.clone(),
+                                ..Default::default()
+                            },
+                        );
                         ui.set_busy(true);
                         self.recovering = Some((id, path, draft));
                     } else {
@@ -1192,7 +1204,6 @@ impl Application {
             about: None,
             pending_mark: None,
             mark_export: None,
-            reopen_view: None,
             recovery: if recovery_on {
                 crate::recovery::default_root().map(crate::recovery::Worker::start)
             } else {
@@ -1286,16 +1297,34 @@ impl Application {
     }
 
     fn open(&mut self, ui: &Workspace, path: PathBuf) {
+        self.queue_open(
+            ui,
+            PendingOpen {
+                path,
+                ..Default::default()
+            },
+        );
+    }
+
+    fn queue_open(&mut self, ui: &Workspace, mut request: PendingOpen) {
         if let Some(error) = &self.engine_error {
             ui.set_status(error.into());
             return;
         }
-        let path = path.canonicalize().unwrap_or(path);
-        if let Some(index) = self.tabs.iter().position(|tab| tab.info.path == path) {
+        request.path = request.path.canonicalize().unwrap_or(request.path);
+        if let Some(index) = self
+            .tabs
+            .iter()
+            .position(|tab| tab.info.path == request.path)
+        {
             self.activate(ui, index);
             return;
         }
-        if self.opening.values().any(|pending| pending == &path) {
+        if self
+            .opening
+            .values()
+            .any(|pending| pending.path == request.path)
+        {
             return;
         }
         if self.deferred_opens.len() >= 256 {
@@ -1306,7 +1335,7 @@ impl Application {
         }
         let id = self.next_id;
         self.next_id += 1;
-        self.opening.insert(id, path);
+        self.opening.insert(id, request);
         self.deferred_opens.push_back(id);
         ui.set_busy(true);
         self.flush_opens(ui);
@@ -1314,7 +1343,7 @@ impl Application {
 
     fn flush_opens(&mut self, ui: &Workspace) {
         while let Some(id) = self.deferred_opens.pop_front() {
-            let Some(path) = self.opening.get(&id) else {
+            let Some(PendingOpen { path, .. }) = self.opening.get(&id) else {
                 continue;
             };
             match self
@@ -2520,7 +2549,7 @@ impl Application {
                     if let Some(physical) = info.physical_pages.take() {
                         info.pages = physical;
                     }
-                    self.opening.remove(&info.id);
+                    let pending = self.opening.remove(&info.id).unwrap_or_default();
                     let recovery = if self
                         .recovering
                         .as_ref()
@@ -2541,15 +2570,7 @@ impl Application {
                     }
                     let signed = info.signatures > 0;
                     let protected = info.password_protected;
-                    let restored = if self
-                        .reopen_view
-                        .as_ref()
-                        .is_some_and(|(path, _)| path == &info.path)
-                    {
-                        self.reopen_view.take().map(|(_, view)| view)
-                    } else {
-                        None
-                    };
+                    let restored = pending.view;
                     let recovered = recovery.is_some();
                     let (marks, recovery_state, recovered_review) = if let Some((_, path, draft)) =
                         recovery
@@ -2648,6 +2669,8 @@ impl Application {
                     ui.set_status(
                         if recovered {
                             "Recovered unsaved edits from a local snapshot"
+                        } else if let Some(notice) = pending.notice.as_deref() {
+                            notice
                         } else if protected {
                             "Opened protected PDF — Save As preserves encryption; edited copies are unencrypted"
                         } else if signed {
@@ -2786,8 +2809,15 @@ impl Application {
                     ui.set_export_busy(false);
                     match result {
                         Ok(Some(result)) => {
+                            let mut request = PendingOpen {
+                                notice: result
+                                    .navigation_note()
+                                    .map(|note| format!("Saved {} pages. {note}.", result.pages)),
+                                path: result.path,
+                                ..Default::default()
+                            };
                             if let Some((id, generation, view, clean)) = mark_export {
-                                self.reopen_view = Some((result.path.clone(), view));
+                                request.view = Some(view);
                                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.info.id == id)
                                     && !clean
                                     && tab.draft_generation() == generation
@@ -2807,16 +2837,13 @@ impl Application {
                             }
                             ui.set_status(
                                 format!(
-                                    "Saved {} pages to {}{}",
+                                    "Saved {} pages to {}",
                                     result.pages,
-                                    result.path.display(),
-                                    result
-                                        .removed_links_note()
-                                        .map_or_else(String::new, |note| format!(". {note}."))
+                                    request.path.display()
                                 )
                                 .into(),
                             );
-                            self.open(ui, result.path);
+                            self.queue_open(ui, request);
                         }
                         Ok(None) => ui.set_status("Page export cancelled".into()),
                         Err(message) => {

@@ -93,6 +93,8 @@ def main():
         assert all(not page["outlines"] for page in pages(folder / "extracted.pdf"))
         print("PASS: extraction order and clean catalog without unrelated outlines")
         assert assemble("remove", primary, folder / "removed.pdf", "2,4-5") == [original[i] for i in (0,2,5,6,7,8,9)]
+        assert [(node['title'], node['destpageposfrom1']) for node in outlines(folder / 'removed.pdf')] == [
+            (f'Page {source}', position) for position, source in enumerate((1, 3, 6, 7, 8, 9, 10), 1)]
         assert assemble("reorder", primary, folder / "reordered.pdf", "10,1-9") == [original[9], *original[:9]]
         print("PASS: remove and reorder preserve selected source streams")
         assert assemble("insert", primary, folder / "inserted.pdf", "2", "1-2", extra) == [original[0], *extra_streams, *original[1:]]
@@ -178,6 +180,39 @@ def main():
             assert external['/A']['/URI'] == 'u:https://example.invalid/'
         print('PASS: nested/direct/action/named bookmarks, destination zoom, styling and external actions survive PDF/image/mark page replacement')
 
+        # Both direct and named targets vanish. The following URI action survives.
+        reduced = folder / 'navigation-removed.pdf'
+        assemble('remove', navigation, reduced, '3')
+        nodes = outlines(reduced)
+        assert [node['title'] for node in nodes] == ['Action', 'External']
+        table = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(reduced)]).stdout)['qpdf'][1]
+        first, last = [table['obj:' + node['object']]['value'] for node in nodes]
+        root = table['obj:' + first['/Parent']]['value']
+        assert root['/Count'] == 2 and root['/First'] == nodes[0]['object'] and root['/Last'] == nodes[1]['object']
+        assert '/Prev' not in first and first['/Next'] == nodes[1]['object']
+        assert '/Next' not in last and last['/Prev'] == nodes[0]['object']
+        assert first['/A']['/URI'] == 'u:https://example.invalid/after'
+        assert last['/A']['/URI'] == 'u:https://example.invalid/'
+
+        # A collapsed parent loses its own destination but keeps a surviving child.
+        mixed = folder / 'mixed.pdf'
+        tree = objects.copy()
+        tree[9] = tree[9].replace(b'/Count 1', b'/Count -2').replace(b'/Last 12', b'/Last 15')
+        tree[11] = tree[11].replace(b'/Dest (last)', b'/Dest (last) /Next 15 0 R')
+        tree.append(b'<< /Title (Keep) /Parent 10 0 R /Prev 12 0 R /Dest [4 0 R /Fit] >>')
+        mixed.write_bytes(sample.write_pdf(tree))
+        originals[mixed] = hashlib.sha256(mixed.read_bytes()).digest()
+        assemble('remove', mixed, reduced, '3')
+        nodes = outlines(reduced)
+        assert [(node['title'], node['destpageposfrom1']) for node in nodes] == [
+            ('Direct', None), ('Keep', 2), ('Action', None), ('External', None)]
+        table = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(reduced)]).stdout)['qpdf'][1]
+        parent, child = [table['obj:' + node['object']]['value'] for node in nodes[:2]]
+        assert '/Dest' not in parent and parent['/Count'] == -1 and parent['/F'] == 2
+        assert parent['/First'] == parent['/Last'] == nodes[1]['object'] and '/Prev' not in child
+        assert table['obj:' + parent['/Parent']]['value']['/Count'] == 3
+        print('PASS: deleted bookmarks pruned, live children, collapsed counts and external actions retained')
+
         linked_plain = folder / 'linked-contract-plain.pdf'
         linked = folder / 'linked-contract.pdf'
         linked_objects = [
@@ -246,8 +281,10 @@ def main():
         shortened = folder / 'linked-contract-shortened.pdf'
         attempt = run([binary, '--assemble', 'remove', str(linked), str(shortened), '3', ''])
         assert b'4 links to missing pages were removed' in attempt.stderr, attempt.stderr
+        assert b'1 bookmark target was removed' in attempt.stderr, attempt.stderr
         run([qpdf, '--check', str(shortened)])
         assert streams(shortened) == streams(linked)[:2]
+        assert outlines(shortened) == [], 'Compressed bookmark still points at the removed page'
         full = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(shortened)]).stdout)
         objects_by_ref = full['qpdf'][1]
         direct, action, named, retained, external, legacy = map(
@@ -256,6 +293,57 @@ def main():
         assert resolve(action['/A']) == {'/S': '/Named', '/N': '/NextPage'}
         assert retained['/A']['/D'] == 'u:unchanged'
         assert external['/A']['/URI'] == 'u:https://example.invalid/'
+        catalog = resolve(objects_by_ref['trailer']['value']['/Root'])
+        assert '/Dests' not in catalog
+        tree = resolve(resolve(catalog['/Names'])['/Dests'])
+        leaf = resolve(resolve(tree['/Kids'])[0])
+        assert leaf['/Limits'] == ['u:unchanged', 'u:unchanged']
+        assert leaf['/Names'] == ['u:unchanged', [full['pages'][1]['object'], '/Fit']]
+
+        # A GoTo behind an external action is invisible in qpdf's outline
+        # summary. Inspect the raw action chain and unreferenced catalog names.
+        chained = folder / 'chained.pdf'
+        chained.write_bytes(sample.write_pdf([
+            b'<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R /Dests << /externalEntry [4 0 R /Fit] >> '
+            b'/Names << /Dests << /Names [(unused) [4 0 R /Fit]] >> >> >>',
+            b'<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+            b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Annots [8 0 R] '
+            b'/AA << /O << /S /GoTo /D [4 0 R /Fit] >> /C << /S /Named /N /FirstPage >> >> >>',
+            b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>',
+            b'<< /Type /Outlines /First 6 0 R /Last 7 0 R /Count 2 >>',
+            b'<< /Title (External) /Parent 5 0 R /Next 7 0 R /A << /S /URI /URI (https://example.invalid/) '
+            b'/Next << /S /GoTo /D [4 0 R /Fit] >> >> >>',
+            b'<< /Title (Numeric) /Parent 5 0 R /Prev 6 0 R /Dest [1 /Fit] >>',
+            b'<< /Type /Annot /Subtype /Link /Rect [20 50 100 80] /AA << /U << /S /GoTo /D [4 0 R /Fit] >> >> >>',
+        ]))
+        originals[chained] = hashlib.sha256(chained.read_bytes()).digest()
+        for kind, selection, target in [('reorder', '2,1', 1), ('remove', '2', None), ('replace', '2', 2)]:
+            if kind == 'replace':
+                assemble(kind, chained, reduced, selection, '1', signed)
+            else:
+                assemble(kind, chained, reduced, selection)
+            full = json.loads(run([qpdf, '--json', '--json-stream-data=none', str(reduced)]).stdout)
+            objects_by_ref = full['qpdf'][1]
+            catalog = resolve(objects_by_ref['trailer']['value']['/Root'])
+            nodes = full['outlines']
+            first = resolve(nodes[0]['object'])['/A']
+            assert first['/URI'] == 'u:https://example.invalid/'
+            page = resolve(full['pages'][int(kind == 'reorder')]['object'])
+            annotation = resolve(page['/Annots'][0])
+            assert page['/AA']['/C'] == {'/S': '/Named', '/N': '/FirstPage'}
+            if target is None:
+                assert '/O' not in page['/AA'], 'Page-open action retained a deleted page'
+                assert len(nodes) == 1 and '/Next' not in first
+                assert '/U' not in annotation.get('/AA', {})
+                assert '/Dests' not in catalog and '/Dests' not in catalog.get('/Names', {})
+            else:
+                dest = [full['pages'][target - 1]['object'], '/Fit']
+                assert nodes[1]['destpageposfrom1'] == target
+                assert first['/Next']['/D'] == annotation['/AA']['/U']['/D'] == dest
+                assert page['/AA']['/O']['/D'] == dest
+                assert catalog['/Dests']['/externalEntry'] == dest
+                assert catalog['/Names']['/Dests']['/Names'] == ['u:unused', dest]
+        print('PASS: action chains, additional actions, numeric bookmarks and catalog-only destinations')
         broken = folder / 'already-broken-link.pdf'
         broken.write_bytes(sample.write_pdf([
             value.replace(b'/Dest (replacement)', b'/Dest (absent)') for value in linked_objects]))
@@ -304,7 +392,7 @@ def main():
                 objects_by_ref = document['qpdf'][1]
                 assert '/OpenAction' not in resolve(objects_by_ref['trailer']['value']['/Root'])
             else:
-                assert attempt.returncode and b'cannot preserve the pdf opening view' in attempt.stderr.lower(), attempt.stderr
+                assert attempt.returncode and b'cannot preserve multiple following actions after page removal' in attempt.stderr.lower(), attempt.stderr
                 assert hashlib.sha256(output.read_bytes()).digest() == output_hash
             assert hashlib.sha256(opening.read_bytes()).digest() == opening_hash
         print('PASS: replacement pages and visual marks retain the opening view, zoom and action chain')

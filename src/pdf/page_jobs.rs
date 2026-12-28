@@ -159,7 +159,7 @@ impl Work {
             Some(cancel),
         )?;
         crate::background_jobs::check_cancelled(Some(cancel))?;
-        Ok(ReviewData::Exported(staged.with_pages(result.pages)))
+        Ok(ReviewData::Exported(staged.with_result(result)))
     }
 }
 

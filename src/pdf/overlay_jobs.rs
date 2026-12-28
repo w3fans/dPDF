@@ -54,7 +54,7 @@ impl Save {
             _ => bail!("Missing prepared export"),
         };
         crate::background_jobs::check_cancelled(Some(cancel))?;
-        Ok(staged.with_pages(result.pages))
+        Ok(staged.with_result(result))
     }
 }
 

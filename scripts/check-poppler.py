@@ -6,7 +6,7 @@ import hashlib
 import importlib.util
 import json
 import os
-import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 import subprocess
 import tempfile
@@ -48,9 +48,9 @@ def main():
         assert magic == b'P6' and maximum == b'255' and len(pixels) == width * height * 3
         return width, height, pixels
 
-    def gs_raster(path):
+    def gs_raster(path, page=1):
         data = run([args.gs, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dUseCropBox', '-sDEVICE=ppmraw',
-                    '-r96', '-dFirstPage=1', '-dLastPage=1', '-sOutputFile=-', path])
+                    '-r96', f'-dFirstPage={page}', f'-dLastPage={page}', '-sOutputFile=-', path])
         fields, rest = [], data
         while len(fields) < 4:  # P6 header tokens; Ghostscript adds '#' comment lines
             line, rest = rest.split(b'\n', 1)
@@ -131,6 +131,7 @@ def main():
                 assert raster(hidden) == after and raster(clean) == after
                 assert text(hidden) == text(marked) == text(clean)
                 assert gs_raster(visible)[2] != gs_after[2], (cropped, rotation, 'Ghostscript hides visible remarks')
+                assert gs_raster(hidden) == gs_after, (cropped, rotation, 'Ghostscript hidden copy differs')
                 assert gs_raster(clean) == gs_after, (cropped, rotation, 'Ghostscript clean copy differs')
                 assert hashlib.sha256(original.read_bytes()).digest() == original_hash
                 report['cases'].append(dict(cropped=cropped, rotation=rotation, status='PASS',
@@ -168,8 +169,9 @@ def main():
             return text(path).split(b'\f')[page - 1]
 
         def bookmarks(path):
-            xml = run([args.pdftohtml, '-xml', '-stdout', '-i', '-q', path]).decode('utf-8', errors='replace')
-            return [(int(page), title) for page, title in re.findall(r'<item page="(\d+)">([^<]*)</item>', xml)]
+            xml = run([args.pdftohtml, '-xml', '-stdout', '-i', '-q', path])
+            # An item with no page is a broken destination in this corpus.
+            return [(item.text, item.get('page')) for item in ET.fromstring(xml).iter('item')]
 
         def ghostscript_pages(path):
             output = run([args.gs, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=png16m', '-r24',
@@ -185,18 +187,20 @@ def main():
             for index, (source, page) in enumerate(mapping, 1):
                 assert page_text(output, index) == page_text(source, page), f'{name} page {index} text'
                 assert raster(output, index) == raster(source, page), f'{name} page {index} pixels'
-            for page, title in bookmarks(output):
-                source, number = mapping[page - 1]
-                label = b'dPDF appendix' if source == appendix else b'dPDF sample contract'
-                # A replaced page keeps the bookmark that pointed at its position.
-                kept = page == replaced and title == f'Page {replaced}'
-                assert kept or label + b' - page ' + title.split()[-1].encode() in page_text(output, page), \
-                    f'{name}: bookmark {title!r} targets page {page}'
+            # Primary outline order stays fixed even when pages move. Extraction
+            # starts a clean catalog and a replacement inherits its logical slot.
+            positions = {page: index for index, (source, page) in enumerate(mapping, 1)
+                         if source == original and name != 'extract'}
+            if replaced is not None:
+                positions[replaced] = replaced
+            expected = [(f'Page {page}', str(positions[page])) for page in sorted(positions)]
+            actual = bookmarks(output)
+            assert actual == expected, (name, 'bookmarks', actual, expected)
             assert ghostscript_pages(output) == len(mapping), f'{name} Ghostscript page count'
             assert hashlib.sha256(original.read_bytes()).digest() == contract_hash
             assert hashlib.sha256(appendix.read_bytes()).digest() == appendix_hash
             report['cases'].append(dict(name=name, status='PASS', pages=len(mapping),
-                                        bookmarks=len(bookmarks(output))))
+                                        bookmarks=len(actual)))
             print(f'PASS: Poppler/Ghostscript {name}: pages, text, pixels and bookmark targets match the sources', flush=True)
 
         output = root / 'operation.pdf'
@@ -243,6 +247,18 @@ def main():
         run([binary, '--assemble', 'replace', first, output, '1', '1', second])
         assert raster(output, 1) == raster(second), 'Replacement form page lost its field appearance in Poppler'
         print('PASS: Poppler draws filled field values from both forms after merge and page replacement', flush=True)
+
+        for operation, angle in (('rotate-left', 270), ('rotate-right', 90)):
+            reference = root / 'rotated.pdf'
+            reference.write_bytes(fixture.sample.make_pdf(10, rotation=angle))
+            run([binary, '--assemble', operation, original, output, '1', ''])
+            for render in (raster, gs_raster):
+                assert render(output, 1) == render(reference, 1), (operation, render.__name__, 'angle')
+                assert render(output, 2) == render(original, 2), (operation, render.__name__, 'untouched')
+            assert bookmarks(output) == bookmarks(original)
+            assert hashlib.sha256(original.read_bytes()).digest() == contract_hash
+            report['cases'].append(dict(name=operation, status='PASS', rotation=angle))
+            print(f'PASS: {operation} matches {angle} degrees in both renderers, page 2 unchanged', flush=True)
     report['status'] = 'PASS'
     if args.output:
         args.output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')

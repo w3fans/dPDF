@@ -229,6 +229,14 @@ def check_missing_targets(binary, qpdf, env, root, sample, corpus, clean):
     tree = [b'<< /Limits [(target) (target)] /Names [(target) << /D [4 0 R /XYZ 10 20 null] >>] >>']
     chained = b'/A << /S /GoTo /D [4 0 R /Fit] /Next << /S /URI /URI (https://example.invalid/) >> >>'
     cases = [
+        ('name collision', names + b' /Dests << /target [3 0 R /Fit] >>',
+         b'/Dest (target)', tree, 'extract', '1-2', True),
+        ('deleted string target', names + b' /Dests << /target [3 0 R /Fit] >>',
+         b'/Dest (target)', tree, 'remove', '2', False),
+        ('two deleted targets', b'', b'/A << /S /GoTo /D [4 0 R /Fit] /Next << /S /GoTo /D [4 0 R /Fit] >> >>',
+         (), 'remove', '2', False),
+        ('opening successor', b'/OpenAction << /S /GoTo /D [4 0 R /Fit] /Next << /S /Named /N /NextPage >> >>',
+         b'/Dest [4 0 R /Fit]', (), 'remove', '2', False),
         ('broken name', b'', b'/Dest (absent)', (), 'reorder', '2,1', False),
         ('missing object', b'', b'/Dest [99 0 R /Fit]', (), 'reorder', '2,1', False),
         ('removed page', b'/OpenAction [4 0 R /Fit]', b'/A << /S /GoTo /D (target) >>', (), 'remove', '2', False),
@@ -256,6 +264,11 @@ def check_missing_targets(binary, qpdf, env, root, sample, corpus, clean):
             assert output['/A']['/S'] == '/URI', output
         else:
             assert '/Dest' not in output and '/A' not in output, (name, output)
+        if name == 'deleted string target':
+            assert root_object['/Dests']['/target'] == [references[0], '/Fit']
+            assert '/Dests' not in root_object.get('/Names', {})
+        if name == 'opening successor':
+            assert root_object['/OpenAction'] == {'/S': '/Named', '/N': '/NextPage'}
         assert name != 'removed page' or '/OpenAction' not in root_object, root_object
         print(f'PASS: {name} link stays correct or is reported as removed', flush=True)
 

@@ -71,9 +71,8 @@ pub struct SourceSnapshot {
 /// Dropping a stale/cancelled completion deletes its staging file.
 pub(crate) struct StagedExport {
     temporary: tempfile::TempPath,
-    destination: PathBuf,
+    result: ExportResult,
     protected: Vec<PathBuf>,
-    pages: usize,
 }
 
 impl StagedExport {
@@ -94,36 +93,44 @@ impl StagedExport {
         let temporary = tempfile::NamedTempFile::new_in(&parent)?.into_temp_path();
         Ok(Self {
             temporary,
-            destination,
+            result: ExportResult {
+                path: destination,
+                pages: 0,
+                removed_links: 0,
+                removed_bookmark_targets: 0,
+            },
             protected,
-            pages: 0,
         })
     }
     pub fn path(&self) -> &Path {
         &self.temporary
     }
     pub fn with_pages(mut self, pages: usize) -> Self {
-        self.pages = pages;
+        self.result.pages = pages;
+        self
+    }
+    pub fn with_result(mut self, result: ExportResult) -> Self {
+        // Only the owner may choose the publication path. The helper wrote to a temporary file.
+        self.result = ExportResult {
+            path: self.result.path,
+            ..result
+        };
         self
     }
     pub fn publish(self, open_sources: &[&Path]) -> Result<ExportResult> {
-        ensure!(self.pages > 0, "Prepared export has no pages");
+        ensure!(self.result.pages > 0, "Prepared export has no pages");
         let inputs: Vec<_> = self
             .protected
             .iter()
             .map(PathBuf::as_path)
             .chain(open_sources.iter().copied())
             .collect();
-        crate::storage::ensure_separate_output(&self.destination, &inputs)?;
+        crate::storage::ensure_separate_output(&self.result.path, &inputs)?;
         self.temporary
-            .persist(&self.destination)
+            .persist(&self.result.path)
             .map_err(|error| error.error)
             .context("Atomically save prepared PDF")?;
-        Ok(ExportResult {
-            path: self.destination,
-            pages: self.pages,
-            removed_links: 0,
-        })
+        Ok(self.result)
     }
 }
 
@@ -132,14 +139,24 @@ pub struct ExportResult {
     pub pages: usize,
     /// Links left out because the page they opened is not in the output.
     pub removed_links: usize,
+    pub removed_bookmark_targets: usize,
 }
 
 impl ExportResult {
-    pub fn removed_links_note(&self) -> Option<String> {
-        match self.removed_links {
+    pub fn navigation_note(&self) -> Option<String> {
+        let links = match self.removed_links {
             0 => None,
             1 => Some("1 link to a missing page was removed".into()),
             count => Some(format!("{count} links to missing pages were removed")),
+        };
+        let bookmarks = match self.removed_bookmark_targets {
+            0 => None,
+            1 => Some("1 bookmark target was removed".into()),
+            count => Some(format!("{count} bookmark targets were removed")),
+        };
+        match (links, bookmarks) {
+            (Some(links), Some(bookmarks)) => Some(format!("{links}. {bookmarks}")),
+            (links, bookmarks) => links.or(bookmarks),
         }
     }
 }
@@ -692,10 +709,7 @@ fn export_plan_inner(
     if page_count_cancellable(&executable, &temporary, cancel)? != plan.pages().len() {
         bail!("Assembled PDF has an unexpected page count");
     }
-    let removed_links = metadata
-        .as_ref()
-        .map_or(0, crate::page_compatibility::PageMetadata::removed_links);
-    if let Some(metadata) = metadata {
+    if let Some(metadata) = &metadata {
         let assembled = inspect_metadata_cancellable(&temporary, cancel)?;
         if check_page_metadata {
             metadata.validate(
@@ -723,7 +737,8 @@ fn export_plan_inner(
     Ok(ExportResult {
         path: destination,
         pages: plan.pages().len(),
-        removed_links,
+        removed_links: metadata.as_ref().map_or(0, |m| m.removed_links),
+        removed_bookmark_targets: metadata.as_ref().map_or(0, |m| m.removed_bookmark_targets),
     })
 }
 
@@ -922,7 +937,18 @@ mod tests {
         std::fs::remove_file(&destination).unwrap();
         let staged = StagedExport::new(&destination, vec![source]).unwrap();
         std::fs::write(staged.path(), b"validated prepared bytes").unwrap();
-        let result = staged.with_pages(2).publish(&[]).unwrap();
+        let prepared = ExportResult {
+            path: staged.path().to_owned(),
+            pages: 2,
+            removed_links: 3,
+            removed_bookmark_targets: 1,
+        };
+        let result = staged.with_result(prepared).publish(&[]).unwrap();
+        assert_eq!(result.path, destination.canonicalize().unwrap());
+        assert_eq!(
+            result.navigation_note().as_deref(),
+            Some("3 links to missing pages were removed. 1 bookmark target was removed")
+        );
         assert_eq!(result.pages, 2);
         assert_eq!(
             std::fs::read(result.path).unwrap(),
