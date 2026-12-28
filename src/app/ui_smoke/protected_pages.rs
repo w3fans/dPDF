@@ -161,7 +161,8 @@ impl SmokeCheck {
                             super::same_file(&app.tabs[app.active].info.path, &destination)
                                 && ui
                                     .get_status()
-                                    .contains("1 link to a missing page was removed"),
+                                    .contains("1 link to a missing page was removed")
+                                && ui.get_notice() == ui.get_status(),
                             "Missing warning after reopening the exported copy: {}",
                             ui.get_status()
                         );

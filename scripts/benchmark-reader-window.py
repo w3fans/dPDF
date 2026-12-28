@@ -65,33 +65,23 @@ def find_controls(window, env, scale):
                 for x2, y2, second in labels if second == 'page'
                 and 0 < x2 - x1 <= 40 * scale and abs(y2 - y1) <= 5 * scale]
 
-    deadline = time.monotonic() + 8
+    # The compact reader anchors View two 34px button slots from the right.
+    # Calibrate the unlabeled icon by opening its menu and recognizing Fit page.
+    # The page entry is just left of the total, zoom entry and step buttons.
+    compact = width < 1080 * scale
+    view = (width - round(88 * scale), round(18 * scale))
+    page = (width - round((247 if compact else 349) * scale), round(18 * scale))
+    px, py = view
+    subprocess.run(['xdotool', 'mousemove', '--window', window, str(px), str(py), 'click', '1'],
+                   env=env, check=True, timeout=3)
+    deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
-        labels = words()
-        page = [(round(px + 14 * scale), py) for px, py, label in labels
-                if label == '1' and width * .25 < px < width * .68 and py < 44 * scale]
-        view = [(px, py) for px, py, label in labels if label == 'view' and py < 44 * scale]
-        if len(page) == 1 and (len(view) == 1 or not view and len(fit_page(labels)) == 1):
+        fit = fit_page(words())
+        if len(fit) == 1:
             break
-        time.sleep(.15)
     else:
-        raise RuntimeError('Could not identify the loaded reader page number and View or Fit page controls')
-    if view:
-        px, py = view[0]
-        subprocess.run(['xdotool', 'mousemove', '--window', window, str(px), str(py), 'click', '1'],
-                       env=env, check=True, timeout=3)
-        deadline = time.monotonic() + 5
-        while time.monotonic() < deadline:
-            fit = fit_page(words())
-            if len(fit) == 1:
-                break
-        else:
-            raise RuntimeError('Could not identify Fit page in the View menu')
-    else:
-        fit = fit_page(labels)
-        if len(fit) != 1:
-            raise RuntimeError('Could not identify the reader Fit page control')
-    return dict(page=page[0], view=view[0] if view else None, fit_page=fit[0])
+        raise RuntimeError('Could not identify Fit page in the View menu')
+    return dict(page=page, view=view, fit_page=fit[0])
 
 
 def main():
@@ -178,8 +168,8 @@ def main():
                                     click(*controls['view'])
                                 click(*controls['fit_page'])
                             # Zoom anchoring can move the fiducial near the top of the compact reader.
-                            width, height = round(978 * args.scale), round(698 * args.scale)
-                            crop = f'{width}x{height}+{round(200*args.scale)}+{round(70*args.scale)}'
+                            width, height = round(1178 * args.scale), round(762 * args.scale)
+                            crop = f'{width}x{height}+0+{round(36*args.scale)}'
                             captures = []
                             def visible(color, min_width=0):
                                 deadline = time.monotonic() + 15

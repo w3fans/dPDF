@@ -197,9 +197,28 @@ The isolated window opens twelve generated copies, dispatches Ctrl+Tab,
 Ctrl+Shift+Tab and Ctrl+W, resizes twice, closes background/all tabs and reopens
 one. It checks that the complete selected tab and its close button are visible,
 manual strip scrolling survives a label refresh, selection identity survives
-background closure and empty strips do not retain stale offsets. `--snapshot`
+background closure and empty strips do not retain stale offsets. With one, three and
+twelve documents it measures the 36 px row and reading area at 900×540 and 1180×800
+logical pixels in both themes, using long filenames. A desktop too small for the
+larger size reports `SKIPPED`. It also checks that save results and warnings survive
+later routine messages until dismissed. Menus, tooltips, screen readers and native
+window framing still need manual checks on Windows, Wayland and X11. `--snapshot`
 captures the initial overflow view. Standard Fedora and dedicated Windows desktop
 lanes run this at 1×/1.5×/2×; service mode never runs it.
+
+On Linux, exercise the compact tools menu using Xvfb, xdotool and xsel.
+
+```sh
+python3 scripts/check-tool-menu.py --binary target/release/dpdf \
+  --pdfium /path/to/libpdfium.so
+```
+
+This test opens two generated PDFs at 900×540. The Linux validation lane uses
+`--menus-only` to test document selection, closure and Print options without xsel.
+The full check also verifies draft input. It reads edited fields through
+the private clipboard and checks that reselecting a tab preserves the draft.
+Switching tabs must clear the page source and print ranges. The test substitutes
+local helpers for lpstat and lp and never submits a job.
 
 ## Reading-position reflow
 
@@ -212,6 +231,7 @@ Twelve generated real-window cases combine single/continuous/facing layouts,
 fixed/fit-width zoom and rotation. Each hides/restores the sidebar, opens/closes
 search and resizes/restores the physical window, checking the page-relative
 reading point within 1.5 logical pixels or the required document-edge clamp.
+Opening and closing Find must leave the viewport size and zoom unchanged.
 The same cases dispatch Ctrl+plus and Ctrl+minus and verify that zoom preserves
 the reading point, including facing-page gaps and rotated pages. Toolbar buttons
 use the same zoom command; pointer-wheel zoom retains its pointer anchor.

@@ -13,6 +13,7 @@ pub struct Preferences {
     pub schema_version: u32,
     pub dark_theme: bool,
     pub sidebar_visible: bool,
+    pub status_bar_visible: bool,
     pub view_mode: u8,
     pub printer_name: String,
     pub print_fit: bool,
@@ -25,7 +26,8 @@ impl Default for Preferences {
         Self {
             schema_version: 1,
             dark_theme: false,
-            sidebar_visible: true,
+            sidebar_visible: false,
+            status_bar_visible: false,
             view_mode: 0,
             printer_name: String::new(),
             print_fit: true,
@@ -99,7 +101,8 @@ mod tests {
         let path = folder.path().join("nested/preferences.json");
         let preferences = Preferences {
             dark_theme: true,
-            sidebar_visible: false,
+            sidebar_visible: true,
+            status_bar_visible: true,
             view_mode: 2,
             printer_name: "Office printer \"north\"".into(),
             print_fit: false,

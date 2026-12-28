@@ -123,6 +123,18 @@ struct Tab {
 }
 
 impl Tab {
+    fn search_label(&self) -> slint::SharedString {
+        if self.hits.is_empty() {
+            return "".into();
+        }
+        format!(
+            "{} / {} matches{}",
+            self.hit + 1,
+            self.hits.len(),
+            if self.search_truncated { "+" } else { "" }
+        )
+        .into()
+    }
     fn unsaved(&self) -> bool {
         !self.marks.items.is_empty() || self.review.as_ref().is_some_and(|r| r.dirty)
     }
@@ -166,6 +178,7 @@ pub struct Application {
     pending: HashSet<RenderKey>,
     search_queue: search_queue::SearchQueue,
     search_in_progress: bool,
+    search_from_end: bool,
     failed: HashSet<RenderKey>,
     pages: Rc<VecModel<PageTile>>,
     detail_tiles: Rc<VecModel<RasterTile>>,
@@ -1171,6 +1184,7 @@ impl Application {
             pending: HashSet::new(),
             search_queue: search_queue::SearchQueue::default(),
             search_in_progress: false,
+            search_from_end: false,
             failed: HashSet::new(),
             pages: Rc::new(VecModel::default()),
             detail_tiles: Rc::new(VecModel::default()),
@@ -1221,6 +1235,7 @@ impl Application {
         let current = Preferences {
             dark_theme: ui.get_dark(),
             sidebar_visible: ui.get_sidebar_visible(),
+            status_bar_visible: ui.get_status_bar_visible(),
             view_mode: ui.get_view_mode().clamp(0, 2) as u8,
             printer_name: ui.get_printer_name().to_string(),
             print_fit: ui.get_print_scaling() == 0,
@@ -1378,13 +1393,13 @@ impl Application {
                 .map(|(i, tab)| DocumentTab {
                     name: format!(
                         "{}{}",
+                        if tab.unsaved() { "* " } else { "" },
                         tab.info
                             .path
                             .file_name()
                             .unwrap_or_default()
                             .to_string_lossy()
-                            .as_ref(),
-                        if tab.unsaved() { " *" } else { "" }
+                            .as_ref()
                     )
                     .into(),
                     selected: self.active == i,
@@ -1398,6 +1413,10 @@ impl Application {
         if index >= self.tabs.len() {
             return;
         }
+        if index == self.active && ui.get_has_document() {
+            ui.invoke_focus_reader();
+            return;
+        }
         if let Some(old) = self.tabs.get_mut(self.active) {
             old.marks.finish_drag();
             old.view.scroll_y = ui.get_scroll_y();
@@ -1406,7 +1425,17 @@ impl Application {
         self.show_tab(ui, index);
     }
 
+    fn reset_document_tools(&mut self, ui: &Workspace) {
+        ui.invoke_close_tools();
+        ui.set_operation_pages("".into());
+        ui.set_page_operation(0);
+        ui.set_operation_source_pages("1".into());
+        ui.set_print_range("".into());
+        self.arrangement = None;
+    }
+
     fn show_tab(&mut self, ui: &Workspace, index: usize) {
+        self.reset_document_tools(ui);
         ui.invoke_focus_reader();
         self.reveal_active_tab = true;
         ui.set_review_selected(-1);
@@ -1421,19 +1450,7 @@ impl Application {
         ui.set_document_title(tab.info.path.to_string_lossy().as_ref().into());
         ui.set_share_use_copy(tab.saved_copy.is_some());
         ui.set_query(tab.query.as_str().into());
-        ui.set_search_label(
-            if tab.hits.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    "{} / {} matches{}",
-                    tab.hit + 1,
-                    tab.hits.len(),
-                    if tab.search_truncated { "+" } else { "" }
-                )
-            }
-            .into(),
-        );
+        ui.set_search_label(tab.search_label());
         ui.set_view_mode(match tab.view.mode {
             ViewMode::Single => 0,
             ViewMode::Continuous => 1,
@@ -1524,9 +1541,16 @@ impl Application {
             self.pending.clear();
             self.frames.clear();
             self.thumb_frames.clear();
+            self.reset_document_tools(ui);
             ui.set_search_visible(false);
-            ui.set_print_visible(false);
-            ui.set_page_ops_visible(false);
+            ui.set_query("".into());
+            ui.set_search_label("".into());
+            ui.set_document_title("".into());
+            ui.set_review_visible(false);
+            ui.set_review_loaded(false);
+            ui.set_review_status("".into());
+            ui.set_zoom_entry("".into());
+            ui.set_zoom_label("".into());
             ui.set_has_document(false);
             ui.set_page_label("0 / 0".into());
             ui.set_jump_text("".into());
@@ -1873,16 +1897,29 @@ impl Application {
         self.go_to(ui, page);
     }
 
-    fn search(&mut self, ui: &Workspace, query: String) {
-        let Some(tab) = self.tabs.get_mut(self.active) else {
+    fn edit_query(&mut self, ui: &Workspace, query: String) {
+        self.cancel_search(ui);
+        if let Some(tab) = self.tabs.get_mut(self.active) {
+            tab.query = query;
+            tab.hits.clear();
+            tab.hit = 0;
+            tab.search_truncated = false;
+        }
+        ui.set_search_label("".into());
+        ui.set_search_markers(ModelRc::default());
+    }
+
+    fn search(&mut self, ui: &Workspace, query: String, from_end: bool) {
+        self.edit_query(ui, query);
+        let Some(tab) = self.tabs.get(self.active) else {
             return;
         };
-        tab.query = query.clone();
-        tab.hits.clear();
-        tab.hit = 0;
-        tab.search_truncated = false;
-        ui.set_search_markers(ModelRc::default());
+        if tab.query.trim().is_empty() {
+            return;
+        }
+        let query = tab.query.clone();
         let id = tab.info.id;
+        self.search_from_end = from_end;
         let token = self.worker.search_token.fetch_add(1, Ordering::Relaxed) + 1;
         self.search_in_progress = true;
         ui.set_search_label("Searching…".into());
@@ -1918,19 +1955,15 @@ impl Application {
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
+        if tab.hits.is_empty() && !self.search_in_progress && !ui.get_query().trim().is_empty() {
+            self.search(ui, ui.get_query().to_string(), direction < 0);
+            return;
+        }
         if tab.hits.is_empty() {
             return;
         }
         tab.hit = (tab.hit as i32 + direction).rem_euclid(tab.hits.len() as i32) as usize;
-        ui.set_search_label(
-            format!(
-                "{} / {} matches{}",
-                tab.hit + 1,
-                tab.hits.len(),
-                if tab.search_truncated { "+" } else { "" }
-            )
-            .into(),
-        );
+        ui.set_search_label(tab.search_label());
         self.reveal_hit(ui);
     }
 
@@ -2666,20 +2699,25 @@ impl Application {
                         self.go_to(ui, page);
                     }
                     ui.set_busy(!self.opening.is_empty());
-                    ui.set_status(
-                        if recovered {
-                            "Recovered unsaved edits from a local snapshot"
-                        } else if let Some(notice) = pending.notice.as_deref() {
-                            notice
-                        } else if protected {
-                            "Opened protected PDF — Save As preserves encryption; edited copies are unencrypted"
-                        } else if signed {
-                            "Opened — contains digital signatures; Save As preserves original bytes"
-                        } else {
-                            "Opened — view rotation and zoom do not change the PDF"
-                        }
-                        .into(),
-                    );
+                    // Several open events can share a timer tick. Deliver important
+                    // notices before the next event can replace the status text.
+                    let message = if recovered {
+                        "Recovered unsaved edits from a local snapshot"
+                    } else if let Some(notice) = pending.notice.as_deref() {
+                        notice
+                    } else if protected && signed {
+                        "Opened signed, protected PDF — edited copies are unencrypted and invalidate signatures"
+                    } else if protected {
+                        "Opened protected PDF — Save As preserves encryption; edited copies are unencrypted"
+                    } else if signed {
+                        "Opened — contains digital signatures; Save As preserves original bytes"
+                    } else {
+                        "Opened — view rotation and zoom do not change the PDF"
+                    };
+                    if recovered || protected || signed || pending.notice.is_some() {
+                        ui.invoke_post_notice(message.into());
+                    }
+                    ui.set_status(message.into());
                 }
                 Event::OpenFailed(id, message) => {
                     if self
@@ -2692,6 +2730,7 @@ impl Application {
                     }
                     self.opening.remove(&id);
                     ui.set_busy(!self.opening.is_empty());
+                    ui.invoke_post_notice(message.as_str().into());
                     ui.set_status(message.into());
                 }
                 Event::Rendered {
@@ -2765,16 +2804,13 @@ impl Application {
                     if let Some(tab) = self.tabs.get_mut(self.active).filter(|t| t.info.id == id) {
                         tab.hits = hits;
                         tab.search_truncated = truncated;
-                        tab.hit = 0;
+                        tab.hit = if self.search_from_end {
+                            tab.hits.len().saturating_sub(1)
+                        } else {
+                            0
+                        };
                         if !tab.hits.is_empty() {
-                            ui.set_search_label(
-                                format!(
-                                    "1 / {} matches{}",
-                                    tab.hits.len(),
-                                    if truncated { "+" } else { "" }
-                                )
-                                .into(),
-                            );
+                            ui.set_search_label(tab.search_label());
                             self.reveal_hit(ui);
                         } else {
                             ui.set_search_label("No matches".into());
@@ -2809,10 +2845,19 @@ impl Application {
                     ui.set_export_busy(false);
                     match result {
                         Ok(Some(result)) => {
+                            let name = result
+                                .path
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy();
+                            let notice = match result.navigation_note() {
+                                Some(note) => {
+                                    format!("Saved {} pages. {note}. ({name})", result.pages)
+                                }
+                                None => format!("Saved {} pages to {name}", result.pages),
+                            };
                             let mut request = PendingOpen {
-                                notice: result
-                                    .navigation_note()
-                                    .map(|note| format!("Saved {} pages. {note}.", result.pages)),
+                                notice: Some(notice),
                                 path: result.path,
                                 ..Default::default()
                             };
@@ -2835,14 +2880,11 @@ impl Application {
                                 self.review_controls(ui);
                                 self.refresh_marks(ui);
                             }
-                            ui.set_status(
-                                format!(
-                                    "Saved {} pages to {}",
-                                    result.pages,
-                                    request.path.display()
-                                )
-                                .into(),
-                            );
+                            // Publication succeeded even if the automatic reopen
+                            // is refused, already queued or later fails.
+                            if let Some(notice) = &request.notice {
+                                ui.invoke_post_notice(notice.as_str().into());
+                            }
                             self.queue_open(ui, request);
                         }
                         Ok(None) => ui.set_status("Page export cancelled".into()),
@@ -3555,6 +3597,21 @@ fn cleared_message(count: usize) -> String {
 
 fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformError> {
     let ui = Workspace::new()?;
+    ui.on_notice_history(|latest, history| {
+        // Keep the most recent eight entries, with a bounded amount of text
+        // even when a helper returns a long diagnostic.
+        std::iter::once(latest.as_str())
+            .chain(history.split('\n'))
+            .filter(|s| !s.is_empty())
+            .take(8)
+            .map(|s| s.chars().take(1024).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+            .into()
+    });
+    ui.on_status_is_routine(|s| {
+        s.starts_with("Opening ") || s.starts_with("Copied ") || s.ends_with("Ctrl+C to copy")
+    });
     slint::set_xdg_app_id("net.dpdf.dPDF")?;
     ui.set_native_printing(cfg!(any(target_os = "linux", target_os = "windows")) && !smoke);
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
@@ -3604,6 +3661,7 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         let state = app.borrow();
         ui.set_dark(state.preferences.dark_theme);
         ui.set_sidebar_visible(state.preferences.sidebar_visible);
+        ui.set_status_bar_visible(state.preferences.status_bar_visible);
         ui.set_view_mode(state.preferences.view_mode as i32);
         ui.set_printer_name(state.preferences.printer_name.as_str().into());
         ui.set_print_scaling(if state.preferences.print_fit { 0 } else { 1 });
@@ -3809,8 +3867,11 @@ fn run_window(paths: Vec<PathBuf>, smoke: bool) -> Result<(), slint::PlatformErr
         {
             state.next_result(&window, 1);
         } else {
-            state.search(&window, query.to_string());
+            state.search(&window, query.to_string(), false);
         }
+    });
+    callback!(on_edit_query, |state, window, text| {
+        state.edit_query(&window, text.to_string());
     });
     callback!(on_cancel_search, |state, window| {
         state.cancel_search(&window);

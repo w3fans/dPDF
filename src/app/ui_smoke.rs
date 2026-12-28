@@ -16,6 +16,21 @@ fn same_file(opened: &std::path::Path, requested: &std::path::Path) -> bool {
     }
 }
 
+/// A generated name that cannot fit in a tab, so it must not displace the close control.
+fn tab_fixture_name(number: usize) -> String {
+    format!(
+        "Tab {number} — {}.pdf",
+        "long document name ".repeat(4).trim()
+    )
+}
+
+/// Minimum and default window sizes in logical pixels.
+const LAYOUT_SIZES: [(f32, f32); 2] = [(900.0, 540.0), (1180.0, 800.0)];
+
+const SAVED_NOTICE: &str = "Saved 2 pages to /generated/fixture.pdf";
+const SIGNED_NOTICE: &str =
+    "Opened — contains digital signatures; Save As preserves original bytes";
+
 // Explicit diagnostic mode: exercises a real desktop window and exits. It never prints.
 #[derive(Default)]
 pub(super) struct SmokeCheck {
@@ -49,6 +64,9 @@ pub(super) struct SmokeCheck {
     tab_identity: Option<DocumentId>,
     tab_previous_width: f32,
     tab_original_size: Option<slint::PhysicalSize>,
+    layout_case: usize,
+    layout_next: u8,
+    layout_restore: Option<(slint::PhysicalSize, bool)>,
     order_expected: Vec<usize>,
     order_scroll_before: f32,
     order_ticks: u16,
@@ -370,9 +388,7 @@ impl SmokeCheck {
                     let directory = tempfile::tempdir()?;
                     let paths = (1..12)
                         .map(|index| {
-                            let copy = directory
-                                .path()
-                                .join(format!("Tab {} — fixture.pdf", index + 1));
+                            let copy = directory.path().join(tab_fixture_name(index + 1));
                             std::fs::copy(&path, &copy)?;
                             Ok(copy)
                         })
@@ -393,13 +409,96 @@ impl SmokeCheck {
                     self.stage = 1;
                 }
                 1 if app.tabs.len() == 12 && app.opening.is_empty() && ready => {
-                    // Settle the strip's new scrollbar geometry before checking visibility.
+                    // Settle the strip's new geometry before checking visibility.
                     let _ = ui.window().take_snapshot()?;
-                    self.stage = 2;
+                    self.layout_next = 2;
+                    self.stage = 30;
+                }
+                // Check the compact row at both supported sizes in both themes,
+                // then restore the window and continue at `layout_next`.
+                30 => {
+                    let window = ui.window();
+                    self.layout_restore
+                        .get_or_insert_with(|| (window.size(), ui.get_dark()));
+                    let (width, height) = LAYOUT_SIZES[self.layout_case % 2];
+                    ui.set_dark(self.layout_case >= 2);
+                    // Winit's OS scale may differ from SLINT_SCALE_FACTOR.
+                    let scale = window.scale_factor();
+                    window.set_size(slint::PhysicalSize::new(
+                        (width * scale).round() as u32,
+                        (height * scale).round() as u32,
+                    ));
+                    self.order_ticks = 0;
+                    self.stage = 31;
+                }
+                31 => {
+                    self.order_ticks += 1;
+                    let (width, height) = LAYOUT_SIZES[self.layout_case % 2];
+                    let window = ui.window();
+                    let scale = window.scale_factor();
+                    let size = window.size().to_logical(scale);
+                    let reached =
+                        (size.width - width).abs() < 1.0 && (size.height - height).abs() < 1.0;
+                    if self.order_ticks < if reached { 4 } else { 80 } {
+                        return Ok(());
+                    }
+                    if reached {
+                        visible(app)?;
+                        let toolbar = ui.get_reader_toolbar_height();
+                        let reading = ui.get_reading_area_height();
+                        let right = ui.get_toolbar_right_edge();
+                        anyhow::ensure!(
+                            (toolbar - 36.0).abs() < 0.5
+                                && (reading - (height - 36.0)).abs() < 1.0
+                                && right > width - 12.0
+                                && right <= width,
+                            "Compact row does not fit {width}x{height}: toolbar={toolbar}, reading area={reading}, right edge={right}"
+                        );
+                        println!(
+                            "tabs: compact layout {width}x{height} documents={} scale={scale} dark={} reading area={reading:.0} viewport={:.0}x{:.0}",
+                            app.tabs.len(),
+                            ui.get_dark(),
+                            ui.get_viewport_width(),
+                            ui.get_viewport_height()
+                        );
+                    } else {
+                        // A small physical desktop can clamp the larger window.
+                        anyhow::ensure!(
+                            self.layout_case % 2 == 1,
+                            "The desktop refused the {width}x{height} minimum window: {size:?}"
+                        );
+                        println!("tabs: SKIPPED layout {width}x{height}; desktop gave {size:?}");
+                    }
+                    self.layout_case += 1;
+                    if self.layout_case < 2 * LAYOUT_SIZES.len() {
+                        self.stage = 30;
+                    } else {
+                        let (size, dark) = self.layout_restore.unwrap();
+                        ui.set_dark(dark);
+                        window.set_size(size);
+                        self.order_ticks = 0;
+                        self.stage = 32;
+                    }
+                }
+                32 => {
+                    self.order_ticks += 1;
+                    let (wanted, _) = self.layout_restore.unwrap();
+                    let size = ui.window().size();
+                    let restored = size.width.abs_diff(wanted.width) <= 2
+                        && size.height.abs_diff(wanted.height) <= 2;
+                    anyhow::ensure!(
+                        restored || self.order_ticks < 80,
+                        "The window did not return to {wanted:?}: {size:?}"
+                    );
+                    if restored && self.order_ticks >= 4 {
+                        self.layout_case = 0;
+                        self.layout_restore = None;
+                        self.stage = self.layout_next;
+                    }
                 }
                 2 => {
                     for (index, tab) in app.tabs.iter().enumerate().skip(1) {
-                        let expected = format!("Tab {} — fixture.pdf", index + 1);
+                        let expected = tab_fixture_name(index + 1);
                         if tab.info.path.file_name().and_then(|name| name.to_str())
                             != Some(expected.as_str())
                         {
@@ -567,6 +666,62 @@ impl SmokeCheck {
                     if ui.get_tab_strip_x().abs() > 0.5 {
                         anyhow::bail!("A short tab list retained an obsolete scroll offset");
                     }
+                    self.layout_next = 33;
+                    self.stage = 30;
+                }
+                33 => {
+                    ui.invoke_toggle_page_tools();
+                    ui.set_operation_source_pages("2".into());
+                    ui.set_print_range("2".into());
+                    ui.set_review_text("Draft".into());
+                    let active = app.active;
+                    app.activate(ui, active);
+                    anyhow::ensure!(
+                        ui.get_page_ops_visible()
+                            && ui.get_review_text() == "Draft"
+                            && ui.get_operation_source_pages() == "2",
+                        "Reselecting a tab lost draft input"
+                    );
+                    ui.invoke_toggle_share();
+                    anyhow::ensure!(
+                        ui.get_share_visible() && !ui.get_page_ops_visible(),
+                        "Overlapping reader tools"
+                    );
+                    app.activate(ui, (active + 1) % app.tabs.len());
+                    anyhow::ensure!(
+                        !ui.get_share_visible()
+                            && ui.get_print_range().is_empty()
+                            && ui.get_operation_source_pages() == "1",
+                        "Tool ranges crossed documents"
+                    );
+                    app.search(ui, "   ".into(), false);
+                    anyhow::ensure!(
+                        !app.search_in_progress && ui.get_search_label().is_empty(),
+                        "Blank query started a search"
+                    );
+                    ui.set_query("payment".into());
+                    app.edit_query(ui, "payment".into());
+                    app.next_result(ui, -1);
+                    self.stage = 40;
+                }
+                40 if !app.search_in_progress => {
+                    let tab = &app.tabs[app.active];
+                    anyhow::ensure!(
+                        tab.hits.len() > 1
+                            && tab.hit == tab.hits.len() - 1
+                            && ui.get_search_label() == tab.search_label(),
+                        "Previous from a new query missed the last result"
+                    );
+                    app.edit_query(ui, "clause".into());
+                    anyhow::ensure!(
+                        app.tabs[app.active].hits.is_empty()
+                            && ui.get_search_label().is_empty()
+                            && ui.get_search_markers().row_count() == 0,
+                        "Editing a query retained stale matches"
+                    );
+                    println!(
+                        "tabs: document tools reset and backward Find starts at the last match"
+                    );
                     while !app.tabs.is_empty() {
                         app.close(ui, 0);
                     }
@@ -601,8 +756,67 @@ impl SmokeCheck {
                     println!(
                         "tabs: resizing, active/background closure and empty-to-reopen preserve tab visibility and identity"
                     );
-                    let _ = slint::quit_event_loop();
-                    self.stage = 14;
+                    self.layout_next = 34;
+                    self.stage = 30;
+                }
+                34 if ready => {
+                    ui.invoke_acknowledge_notices();
+                    self.order_ticks = 0;
+                    self.stage = 35;
+                }
+                // Slint reports property changes after the timer returns, so
+                // each status gets a few ticks before the next one replaces it.
+                35..=38 => {
+                    self.order_ticks += 1;
+                    if self.order_ticks < 3 {
+                        return Ok(());
+                    }
+                    let notice = ui.get_notice();
+                    let earlier = ui.get_earlier_notices();
+                    match self.stage {
+                        35 => {
+                            anyhow::ensure!(
+                                notice.is_empty() && ui.get_status().is_empty(),
+                                "Dismissing notices left {notice:?}"
+                            );
+                            ui.set_status(SAVED_NOTICE.into());
+                        }
+                        36 => {
+                            anyhow::ensure!(notice == SAVED_NOTICE, "Save result not shown");
+                            ui.set_status(
+                                "Opened — view rotation and zoom do not change the PDF".into(),
+                            );
+                        }
+                        37 => {
+                            anyhow::ensure!(
+                                notice == SAVED_NOTICE,
+                                "Opening a document hid the save result: {notice:?}"
+                            );
+                            ui.set_status(SIGNED_NOTICE.into());
+                        }
+                        _ => {
+                            anyhow::ensure!(
+                                notice == SIGNED_NOTICE && earlier == SAVED_NOTICE,
+                                "A warning lost an unacknowledged notice: {notice:?} / {earlier:?}"
+                            );
+                            for n in 0..12 {
+                                ui.invoke_post_notice(format!("Test message {n}").into());
+                            }
+                            let history = ui.get_earlier_notices();
+                            anyhow::ensure!(
+                                history.lines().count() == 8
+                                    && history.lines().last() == Some("Test message 3"),
+                                "Notice history lost its size limit or order"
+                            );
+                            ui.invoke_acknowledge_notices();
+                            println!(
+                                "tabs: save results and warnings stay visible until acknowledged"
+                            );
+                            let _ = slint::quit_event_loop();
+                        }
+                    }
+                    self.order_ticks = 0;
+                    self.stage += 1;
                 }
                 _ => {}
             }
@@ -616,6 +830,7 @@ impl SmokeCheck {
     fn review_advance(&mut self, app: &mut Application, ui: &Workspace, mode: &str) {
         let result = (|| -> anyhow::Result<()> {
             if mode == "thumbnails" {
+                ui.set_sidebar_visible(true);
                 let Some(tab) = app.tabs.get(app.active) else {
                     return Ok(());
                 };
@@ -1631,6 +1846,10 @@ impl SmokeCheck {
         };
         let ready = app.pages.iter().any(|p| p.ready);
         match self.stage {
+            0 if !ui.get_sidebar_visible() => {
+                // Thumbnail and drag diagnostics start with the sidebar expanded.
+                ui.set_sidebar_visible(true);
+            }
             0 if ready && !app.thumb_frames.is_empty() => {
                 if std::env::var_os("DPDF_SMOKE_PASSWORD").is_some() {
                     if !tab.info.password_protected || self.password_attempts < 2 {
@@ -2027,7 +2246,7 @@ impl SmokeCheck {
                 let id = tab.info.id;
                 assert!(blocked.try_send(Command::Snapshot(id)).is_ok());
                 let live = std::mem::replace(&mut app.worker.commands, blocked);
-                app.search(ui, "cancelled-find-fixture".into());
+                app.search(ui, "cancelled-find-fixture".into(), false);
                 let cancelled = app.worker.search_token.load(Ordering::Relaxed);
                 app.cancel_search(ui);
                 assert_ne!(app.worker.search_token.load(Ordering::Relaxed), cancelled);
@@ -2038,9 +2257,13 @@ impl SmokeCheck {
                 assert!(matches!(queued.try_recv(), Err(mpsc::TryRecvError::Empty)));
                 assert!(app.worker.commands.try_send(Command::Snapshot(id)).is_ok());
                 println!("smoke: closing Find cancelled the deferred search");
-                app.search(ui, "obsolete-query-that-is-not-in-the-fixture".into());
+                app.search(
+                    ui,
+                    "obsolete-query-that-is-not-in-the-fixture".into(),
+                    false,
+                );
                 ui.set_query("payment".into());
-                app.search(ui, "payment".into());
+                app.search(ui, "payment".into(), false);
                 app.worker.commands = live;
                 assert!(matches!(queued.try_recv(), Ok(Command::Snapshot(_))));
                 println!("smoke: latest search deferred behind a full PDF worker queue");
