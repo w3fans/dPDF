@@ -343,23 +343,26 @@ export component Workspace inherits Window {
         if root.share-visible { root.close-tools(); }
         else { root.prepare-tool(); root.share-visible = true; }
     }
-    // Conditional rows live in a child component of the popup. Closing
-    // the popup can drop their parent before the next root access.
-    // Run each action from the window, which outlives the menu.
-    function select-listed-tab(index: int) {
+    // A repeated or conditional row loses its parent when the popup closes.
+    // Use window callbacks here. A single-use Slint function can be inlined
+    // into the row, leaving subsequent accesses to the window disconnected.
+    callback listed-tab(int, bool);
+    listed-tab(index, closing) => {
         documents-menu.close();
-        root.select-tab(index);
+        if closing {
+            root.close-tab(index);
+        } else {
+            root.select-tab(index);
+        }
+        root.focus-reader();
     }
-    function close-listed-tab(index: int) {
-        documents-menu.close();
-        root.close-tab(index);
-        keys.focus();
-    }
-    function menu-save-copy() {
+    callback menu-save-copy();
+    menu-save-copy => {
         overflow-menu.close();
         root.save-copy();
     }
-    function menu-print() {
+    callback menu-print();
+    menu-print => {
         overflow-menu.close();
         root.request-print();
     }
@@ -655,8 +658,8 @@ export component Workspace inherits Window {
                                     width: 310px; height: 32px;
                                     name: tab.name;
                                     selected: tab.selected;
-                                    activated => { root.select-listed-tab(index); }
-                                    close-requested => { root.close-listed-tab(index); }
+                                    activated => { root.listed-tab(index, false); }
+                                    close-requested => { root.listed-tab(index, true); }
                                 }
                             }
                         }
