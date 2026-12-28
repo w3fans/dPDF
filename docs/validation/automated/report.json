@@ -1,11 +1,104 @@
 {
   "schema": 1,
-  "source_commit": "0f7aad5958a270af05f2430de554200ac3673ac4",
-  "source_ref": "main",
   "lane": "hosted",
-  "status": "QUEUED",
-  "checks": [],
+  "runner_name": "GitHub Actions 1000008120",
+  "runner_environment": "github-hosted",
+  "source_ref": "main",
+  "source_commit": "0f7aad5958a270af05f2430de554200ac3673ac4",
+  "status": "CANCELLED",
+  "checks": [
+    {
+      "name": "ci-contract",
+      "status": "PASS",
+      "exit_code": 0,
+      "seconds": 10.406
+    },
+    {
+      "name": "powershell-syntax",
+      "status": "PASS",
+      "exit_code": 0,
+      "seconds": 0.422
+    },
+    {
+      "name": "build",
+      "command": [
+        "powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "D:\\a\\dPDF\\dPDF\\source\\build.ps1",
+        "-Release",
+        "-ArtifactManifest",
+        "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dpdf-validation-p1owkjz7\\cargo-artifacts.jsonl"
+      ],
+      "status": "PASS",
+      "exit_code": 0,
+      "seconds": 199.953
+    }
+  ],
   "run_attempt": "1",
-  "reported_at": "2026-12-28T06:03:52.005981+00:00",
-  "run_url": "https://github.com/w3fans/dPDF/actions/runs/52236251816"
+  "started_at": "2026-12-28T06:05:00.705072+00:00",
+  "run_url": "https://github.com/w3fans/dPDF/actions/runs/52236251816",
+  "unqualified": [
+    "physical printer output",
+    "manual pointer/clipboard interaction",
+    "installer and default-app integration",
+    "interactive windows, password/recovery UI and native print dialog"
+  ],
+  "desktop_context": {
+    "session_id": 2,
+    "station_visible": true,
+    "input_desktop_accessible": true
+  },
+  "runtimes": {
+    "pdfium": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dpdf-validation-p1owkjz7\\runtime\\pdfium\\bin\\pdfium.dll",
+    "pdfium_archive_sha256": "6b24b1d1247e2471ef90042546ec8500bffc3d6948b03c367bc148e87dd45489",
+    "qpdf": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dpdf-validation-p1owkjz7\\runtime\\qpdf\\qpdf-12.4.2-msvc64\\bin\\qpdf.exe",
+    "qpdf_archive_sha256": "db87077e683630c1217e0e8f9a20a9749d952ab676e881c3689187763a5de25d"
+  },
+  "toolchain": "cargo 1.100.1 (3acc79c0c 2026-11-05)\nrelease: 1.100.1\ncommit-hash: 3acc79c0c841844675bc53a605922dbfc441e750\ncommit-date: 2026-11-05\nhost: x86_64-pc-windows-msvc\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:Schannel)\nos: Windows 10.0.26100 (Windows 11 ServerDatacenter) [64-bit]\n",
+  "compiler": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-pc-windows-msvc\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+  "artifact_identity": {
+    "schema": 1,
+    "source_commit": "0f7aad5958a270af05f2430de554200ac3673ac4",
+    "target": "x86_64-pc-windows-msvc",
+    "adapter_sha256": "cdf3420a06d13f17bc7201363b59e00df1a4f7e966ae027521e96e6a93fab606",
+    "profile": "release",
+    "compiler_sha256": "853dfc8bf80c70492df852b04753e21ee1c9be92f99cc19484496c28b30724d7",
+    "cargo_sha256": "5ce24eec781d31a1eec06d443f3615633ce255b762f9d8c5eb645b7f1796e53e",
+    "flags_sha256": "a02f7b7adf2937a71a276f239d8daeb8afc5958a4a67da4d7cc0e2945f5be926"
+  },
+  "artifact_reused": false,
+  "binary_sha256": "9a7dc01827a92e9df12afc99ec968524593fe0b2d19a43589f5b4ea1995e3390",
+  "active_check": "unit-tests",
+  "job_result": "cancelled",
+  "error": "Windows validation was cancelled before completion; partial checks do not qualify this commit",
+  "failure_logs": [
+    {
+      "name": "bootstrap",
+      "tail": "Running build\r\nRunning unit-tests\r\n"
+    },
+    {
+      "name": "ci-contract",
+      "tail": "test_archive_paths (__main__.Contracts.test_archive_paths) ... ok\r\ntest_block_probe_report_keeps_exact_identity_and_unqualified_scope (__main__.Contracts.test_block_probe_report_keeps_exact_identity_and_unqualified_scope) ... ok\r\ntest_cancellation_does_not_claim_qualification_or_hide_failures (__main__.Contracts.test_cancellation_does_not_claim_qualification_or_hide_failures) ... ok\r\ntest_ci_step_keys_are_unique (__main__.Contracts.test_ci_step_keys_are_unique) ... ok\r\ntest_clipboard_requires_explicit_opt_in (__main__.Contracts.test_clipboard_requires_explicit_opt_in) ... ok\r\ntest_file_drop_requires_explicit_opt_in (__main__.Contracts.test_file_drop_requires_explicit_opt_in) ... ok\r\ntest_file_drop_workspace_waits_for_windows_log_release (__main__.Contracts.test_file_drop_workspace_waits_for_windows_log_release) ... Waiting for fixture file handles to close\r\nok\r\ntest_isolates_smoke_flags_and_data (__main__.Contracts.test_isolates_smoke_flags_and_data) ... ok\r\ntest_job_memory_metrics_preserve_committed_peak_and_limit (__main__.Contracts.test_job_memory_metrics_preserve_committed_peak_and_limit) ... ok\r\ntest_metadata_diagnostic_budget_exhaustion_is_incomplete_not_pass (__main__.Contracts.test_metadata_diagnostic_budget_exhaustion_is_incomplete_not_pass) ... ok\r\ntest_metadata_diagnostic_resolves_one_test_binary_for_all_cases (__main__.Contracts.test_metadata_diagnostic_resolves_one_test_binary_for_all_cases) ... ok\r\ntest_metadata_diagnostic_stops_at_first_failure_without_retry (__main__.Contracts.test_metadata_diagnostic_stops_at_first_failure_without_retry) ... ok\r\ntest_minimum_check_never_calls_newer_compiler_a_minimum_pass (__main__.Contracts.test_minimum_check_never_calls_newer_compiler_a_minimum_pass) ... ok\r\ntest_minimum_check_rejects_wrong_source_before_any_compiler_command (__main__.Contracts.test_minimum_check_rejects_wrong_source_before_any_compiler_command) ... ok\r\ntest_minimum_check_retains_failed_compiler_result_and_cleans_private_target (__main__.Contracts.test_minimum_check_retains_failed_compiler_result_and_cleans_private_target) ... ok\r\ntest_minimum_version_does_not_accept_toolchain_alias_or_command_text (__main__.Contracts.test_minimum_version_does_not_accept_toolchain_alias_or_command_text) ... ok\r\ntest_no_false_pass_or_wrong_commit (__main__.Contracts.test_no_false_pass_or_wrong_commit) ... ok\r\ntest_print_benchmarks_are_artifacts_only_in_desktop_lanes (__main__.Contracts.test_print_benchmarks_are_artifacts_only_in_desktop_lanes) ... ok\r\ntest_reader_comparison_rejects_output_aliases_to_runtime_files (__main__.Contracts.test_reader_comparison_rejects_output_aliases_to_runtime_files) ... ok\r\ntest_registration_diagnostic_bounds_detail_without_hiding_failure (__main__.Contracts.test_registration_diagnostic_bounds_detail_without_hiding_failure) ... ok\r\ntest_registration_diagnostics_detect_mutations_without_printing_names_or_values (__main__.Contracts.test_registration_diagnostics_detect_mutations_without_printing_names_or_values) ... ok\r\ntest_registration_diagnostics_preserve_strict_snapshot_predicate (__main__.Contracts.test_registration_diagnostics_preserve_strict_snapshot_predicate) ... ok\r\ntest_report_branch_update_preserves_application_and_main (__main__.Contracts.test_report_branch_update_preserves_application_and_main) ... ok\r\ntest_runtime_download_refreshes_expired_asset_redirect (__main__.Contracts.test_runtime_download_refreshes_expired_asset_redirect) ... ok\r\ntest_runtime_download_retries_only_expired_redirect_and_only_once (__main__.Contracts.test_runtime_download_retries_only_expired_redirect_and_only_once) ... ok\r\ntest_service_has_no_desktop_actions_and_uses_native_build_script (__main__.Contracts.test_service_has_no_desktop_actions_and_uses_native_build_script) ... ok\r\ntest_step_key_guard_detects_lost_summary_boundary (__main__.Contracts.test_step_key_guard_detects_lost_summary_boundary) ... ok\r\ntest_timeout_kills_descendants (__main__.Contracts.test_timeout_kills_descendants) ... ok\r\ntest_unavailable_job_memory_is_not_reported_as_zero_usage (__main__.Contracts.test_unavailable_job_memory_is_not_reported_as_zero_usage) ... ok\r\ntest_windows_fixture_cleanup_retries_and_retains_validation_error (__main__.Contracts.test_windows_fixture_cleanup_retries_and_retains_validation_error) ... ok\r\ntest_windows_preflight_timeout_retains_check_and_exit_code (__main__.Contracts.test_windows_preflight_timeout_retains_check_and_exit_code) ... ok\r\ntest_windows_staging_checks_bytes_and_createprocess_path_limit (__main__.Contracts.test_windows_staging_checks_bytes_and_createprocess_path_limit) ... ok\r\n\r\n----------------------------------------------------------------------\r\nRan 32 tests in 9.992s\r\n\r\nOK\r\n"
+    },
+    {
+      "name": "powershell-syntax",
+      "tail": "PASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\build.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\stage.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\register.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\harness\\scripts\\ci\\install-windows-runner.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\scripts\\windows-print-dialog.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\scripts\\windows-drop-source.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\build-msi.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\test-msi.ps1\r\nPASS: PowerShell syntax D:\\a\\dPDF\\dPDF\\source\\packaging\\windows\\package-preview.ps1\r\n"
+    },
+    {
+      "name": "toolchain",
+      "tail": "cargo 1.100.1 (3acc79c0c 2026-11-05)\nrelease: 1.100.1\ncommit-hash: 3acc79c0c841844675bc53a605922dbfc441e750\ncommit-date: 2026-11-05\nhost: x86_64-pc-windows-msvc\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:Schannel)\nos: Windows 10.0.26100 (Windows 11 ServerDatacenter) [64-bit]\n"
+    },
+    {
+      "name": "compiler",
+      "tail": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-pc-windows-msvc\nrelease: 1.100.1\nLLVM version: 23.1.5\n"
+    },
+    {
+      "name": "unit-tests",
+      "tail": "   Compiling dpdf v0.2.4 (D:\\a\\dPDF\\dPDF\\source)\n    Finished `release` profile [optimized] target(s) in 36.74s\n     Running unittests src\\main.rs (D:\\a\\_temp\\dpdf-msvc-target\\release\\build\\dpdf/c3cf76d7c75bb1c2\\out\\dpdf-c3cf76d7c75bb1c2.exe)\n\nrunning 154 tests\ntest app::navigation::tests::late_links_of_a_closed_document_are_ignored ... ok\ntest app::navigation::tests::links_follow_view_rotation_and_prefer_the_topmost_annotation ... ok\ntest app::navigation::tests::only_web_and_mail_addresses_leave_the_reader ... ok\ntest app::search_queue::tests::cancelled_or_inactive_document_searches_are_not_retried ... ok\ntest app::search_queue::tests::disconnected_worker_is_reported_once_and_clears_pending_work ... ok\ntest app::search_queue::tests::retries_only_the_latest_query_after_queue_pressure ... ok\ntest assembly::tests::assembly_job_preserves_source_groups_and_applies_relative_output_rotation ... ok\ntest assembly::tests::assembly_job_uses_qpdf_11_rotation_syntax ... ok\ntest assembly::tests::export_plan_supports_multiple_merge_sources_and_rejects_ambiguous_replacement ... ok\ntest assembly::tests::helper_paths_normalize_drive_and_unc_without_changing_rust_paths ... ok\ntest assembly::tests::renamed_copied_appearance_resources_get_their_original_names_back ... ok\ntest assembly::tests::staged_export_preserves_a_destination_opened_during_preparation ... ok\ntest assembly::tests::staged_exports_preserve_destination_until_publication_and_recheck_aliases ... ok\ntest background_jobs::tests::admission_counts_unconsumed_results_and_continuations_reuse_their_slot ... ok\ntest background_jobs::tests::failed_task_returns_an_error_and_does_not_poison_the_worker ... ok\ntest background_jobs::tests::shutdown_cancels_and_joins_a_live_task ... ok\ntest block_probe::tests::content_aliases_under_known_resource_keys_are_refused ... ok\ntest block_probe::tests::cyclic_resource_dictionaries_are_refused_without_recursing_forever ... ok\ntest block_probe::tests::save_callback_bounds_and_generated_input_contract_are_enforced ... ok\ntest cache::tests::evicts_by_last_access_and_never_exceeds_budget ... ok\ntest document::tests::continuous_jump_reveals_a_narrow_page_in_a_wide_canvas ... ok\ntest document::tests::continuous_layout_preserves_page_order_and_limits_render_window ... ok\ntest document::tests::continuous_viewport_bounds_match_scanning_mixed_page_sizes ... ok\ntest document::tests::facing_last_odd_page_is_valid_and_rotation_swaps_dimensions ... ok\ntest document::tests::fit_page_keeps_full_spread_inside_viewport ... ok\ntest document::tests::jumping_to_the_right_page_reveals_it_only_when_the_spread_overflows ... ok\ntest document::tests::late_single_and_facing_pages_use_only_the_displayed_geometry ... ok\ntest document::tests::page_jump_distinguishes_the_visible_page_from_a_touching_neighbor ... ok\ntest document::tests::physical_geometry_uses_each_page_multiplier_and_rejects_invalid_facts ... ok\ntest document::tests::placement_looks_up_document_pages_in_each_layout_mode ... ok\ntest document::tests::search_bounds_rotate_with_page_and_return_after_four_turns ... ok\ntest document::tests::search_highlight_lookup_keeps_global_hit_indices ... ok\ntest document::tests::tab_reveal_handles_wrap_resize_removal_and_keeps_visible_positions ... ok\ntest document::tests::viewport_anchor_survives_reflow_and_clamps_at_document_edges ... ok\ntest document::tests::zoom_anchor_preserves_screen_position_except_at_document_edges ... ok\ntest document::tests::zoom_can_anchor_in_a_side_margin_or_between_pages ... ok\ntest encrypted::tests::password_validation_preserves_spaces_and_unicode_without_echoing_rejected_input ... ok\ntest helper_process::tests::dialog_has_no_interaction_deadline_and_cancellation_covers_nested_jobs ... ok\ntest helper_process::tests::exited_root_cannot_leave_a_pipe_holding_descendant ... ok\ntest helper_process::tests::fixture_process ... ignored, subprocess fixture invoked explicitly by supervisor tests\ntest helper_process::tests::output_limits_accept_exactly_the_cap ... ok\ntest helper_process::tests::prestart_and_live_cancellation_are_bounded ... ok\ntest helper_process::tests::stalled_input_and_output_floods_are_bounded ... "
+    }
+  ]
 }
