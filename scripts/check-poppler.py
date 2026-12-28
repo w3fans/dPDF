@@ -214,6 +214,35 @@ def main():
         run([binary, '--assemble', 'replace', original, output, '7', '2', appendix])
         same('replace', output, [(original, page) for page in range(1, 7)] + [(appendix, 2)]
              + [(original, page) for page in range(8, 11)], replaced=7)
+
+        # Two filled forms whose field font is /Helv in both: qpdf renames the second
+        # copy's resource to /Helv_1, and the appearance must still draw its value.
+        def filled_form(path, value):
+            appearance = f'/Tx BMC BT /Helv 12 Tf 0 g 2 6 Td ({value}) Tj ET EMC'.encode()
+            title = f'BT /F1 18 Tf 60 740 Td (Form for {value}) Tj ET'.encode()
+            path.write_bytes(fixture.sample.write_pdf([
+                b'<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] /DA (/Helv 12 Tf 0 g) '
+                b'/DR << /Font << /Helv 4 0 R >> >> >> >>',
+                b'<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+                # The page names its font /F1, so Poppler cannot borrow /Helv from the page.
+                b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> '
+                b'/Annots [5 0 R] /Contents 7 0 R >>',
+                b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+                f'<< /Type /Annot /Subtype /Widget /FT /Tx /T (Name) /V ({value}) /DA (/Helv 12 Tf 0 g) '
+                f'/Rect [60 650 260 670] /F 4 /P 3 0 R /AP << /N 6 0 R >> >>'.encode(),
+                b'<< /Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources << /Font << /Helv 4 0 R >> >> '
+                b'/Length %d >>\nstream\n' % len(appearance) + appearance + b'\nendstream',
+                b'<< /Length %d >>\nstream\n' % len(title) + title + b'\nendstream']))
+            return path
+
+        first = filled_form(root / 'form-first.pdf', 'Ana Novak')
+        second = filled_form(root / 'form-second.pdf', 'Bo Lee')
+        run([binary, '--assemble', 'merge', first, output, '', '', second])
+        assert raster(output, 1) == raster(first) and raster(output, 2) == raster(second), \
+            'Merged form lost a field appearance in Poppler'
+        run([binary, '--assemble', 'replace', first, output, '1', '1', second])
+        assert raster(output, 1) == raster(second), 'Replacement form page lost its field appearance in Poppler'
+        print('PASS: Poppler draws filled field values from both forms after merge and page replacement', flush=True)
     report['status'] = 'PASS'
     if args.output:
         args.output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')

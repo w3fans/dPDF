@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix invisible field values after combining filled forms. When merged, replaced or inserted pages came from a form that uses the same font name as the original (for example two copies of one form), qpdf renamed the font for the copied fields but left their drawing unchanged, so Papers, Okular and other Poppler viewers showed those fields empty. dPDF now restores the name inside each affected field appearance; page content stays byte-identical.
+
 ## 0.2.4 - 2026-12-28 - Stable
 
 - Fix the Windows desktop UI checks for protected page operations and helper retries: they compared the reopened output with the requested path, but the app opens canonical `\\?\` paths on Windows, so the check could never pass there.
