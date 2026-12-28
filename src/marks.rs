@@ -95,32 +95,55 @@ fn timestamp() -> u64 {
         .as_secs()
 }
 
+/// The outer 5% of an image (at least one pixel per side) as four strips that do not overlap.
+/// The top and bottom strips own the corners. Both dimensions must be at least 3 pixels.
+fn border_strips(width: u32, height: u32) -> [Crop; 4] {
+    let band_x = (width / 20).max(1);
+    let band_y = (height / 20).max(1);
+    let strip = |x, y, width, height| Crop {
+        x,
+        y,
+        width,
+        height,
+    };
+    let middle = height - 2 * band_y;
+    [
+        strip(0, 0, width, band_y),
+        strip(0, height - band_y, width, band_y),
+        strip(0, band_y, band_x, middle),
+        strip(width - band_x, band_y, band_x, middle),
+    ]
+}
+
 /// Suggest a white level for a newly imported photo or scan from the paper around the mark.
 ///
 /// The outer 5% of the image is treated as paper. Its darker tail, minus a small
 /// margin, becomes the white level, so shaded or grey phone-photo paper is removed while
 /// ink in the middle is kept. Clean white scans and images that are already transparent
 /// keep the 245 default. The result stays within 170..=245.
+///
+/// Only the border is copied and converted, but call this off the UI thread.
 pub fn suggested_white_level(image: &DynamicImage) -> u8 {
     const DEFAULT: u8 = 245;
-    let rgba = image.to_rgba8();
-    let (width, height) = rgba.dimensions();
+    let (width, height) = (image.width(), image.height());
     if width < 8 || height < 8 {
         return DEFAULT;
     }
-    let band_x = (width / 20).max(1);
-    let band_y = (height / 20).max(1);
     let mut histogram = [0u64; 256];
     let mut samples = 0u64;
-    for (x, y, pixel) in rgba.enumerate_pixels() {
-        let border = x < band_x || x >= width - band_x || y < band_y || y >= height - band_y;
-        if border && pixel.0[3] >= 128 {
+    let mut border_pixels = 0u64;
+    for strip in border_strips(width, height) {
+        // Convert like `cleanup` does, so 16-bit and grey sources get the same 8-bit values.
+        let rgba = image
+            .crop_imm(strip.x, strip.y, strip.width, strip.height)
+            .into_rgba8();
+        border_pixels += u64::from(strip.width) * u64::from(strip.height);
+        for pixel in rgba.pixels().filter(|pixel| pixel.0[3] >= 128) {
             histogram[pixel.0[..3].iter().copied().min().unwrap_or(255) as usize] += 1;
             samples += 1;
         }
     }
     // Mostly transparent edges mean the background was already removed.
-    let border_pixels = 2 * (band_x as u64 * height as u64 + band_y as u64 * width as u64);
     if samples * 2 < border_pixels {
         return DEFAULT;
     }
@@ -890,6 +913,107 @@ mod tests {
             suggested_white_level(&DynamicImage::ImageRgba8(RgbaImage::new(4, 4))),
             245
         );
+    }
+
+    #[test]
+    fn border_strips_cover_each_border_pixel_exactly_once() {
+        for (width, height) in [(8, 8), (8, 200), (200, 8), (39, 41), (400, 163)] {
+            let mut visits = vec![0u32; (width * height) as usize];
+            for strip in border_strips(width, height) {
+                for y in strip.y..strip.y + strip.height {
+                    for x in strip.x..strip.x + strip.width {
+                        visits[(y * width + x) as usize] += 1;
+                    }
+                }
+            }
+            let (band_x, band_y) = ((width / 20).max(1), (height / 20).max(1));
+            for y in 0..height {
+                for x in 0..width {
+                    let border =
+                        x < band_x || x >= width - band_x || y < band_y || y >= height - band_y;
+                    assert_eq!(
+                        visits[(y * width + x) as usize],
+                        u32::from(border),
+                        "{width}x{height} at {x},{y}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// A 100x100 image with a black interior and 1,900 unique border pixels. The first
+    /// `count` border pixels in row order, corners included, are `first`; the rest are `rest`.
+    fn bordered(count: usize, first: Rgba<u8>, rest: Rgba<u8>) -> DynamicImage {
+        let mut image = RgbaImage::from_pixel(100, 100, Rgba([0, 0, 0, 255]));
+        image
+            .enumerate_pixels_mut()
+            .filter(|(x, y, _)| !(5..95).contains(x) || !(5..95).contains(y))
+            .enumerate()
+            .for_each(|(index, (_, _, pixel))| *pixel = if index < count { first } else { rest });
+        DynamicImage::ImageRgba8(image)
+    }
+
+    #[test]
+    fn suggested_white_level_thresholds_count_corners_once() {
+        let paper = Rgba([210, 205, 200, 255]);
+        let clear = Rgba([0, 0, 0, 0]);
+        // Exactly half of the unique border is enough; one pixel less keeps the default.
+        assert_eq!(suggested_white_level(&bordered(950, paper, clear)), 192);
+        assert_eq!(suggested_white_level(&bordered(949, paper, clear)), 245);
+        // Alpha 128 counts as paper, 127 does not.
+        let alpha = |alpha| bordered(1900, Rgba([200, 200, 200, alpha]), clear);
+        assert_eq!(suggested_white_level(&alpha(128)), 192);
+        assert_eq!(suggested_white_level(&alpha(127)), 245);
+        // The darkest tenth is ignored; one more dark pixel reaches the lower limit.
+        let ink = Rgba([0, 0, 0, 255]);
+        assert_eq!(suggested_white_level(&bordered(190, ink, paper)), 192);
+        assert_eq!(suggested_white_level(&bordered(191, ink, paper)), 170);
+    }
+
+    #[test]
+    fn suggested_white_level_respects_minimum_dimensions() {
+        for (width, height, expected) in [
+            (1, 1, 245),
+            (7, 100, 245),
+            (100, 7, 245),
+            (8, 8, 192),
+            (8, 100, 192),
+            (100, 8, 192),
+        ] {
+            let image = RgbaImage::from_pixel(width, height, Rgba([200, 200, 200, 255]));
+            assert_eq!(
+                suggested_white_level(&DynamicImage::ImageRgba8(image)),
+                expected,
+                "{width}x{height}"
+            );
+        }
+    }
+
+    #[test]
+    fn suggested_white_level_scales_every_channel_layout_like_a_full_conversion() {
+        let deep = DynamicImage::ImageRgba16(image::ImageBuffer::from_fn(123, 87, |x, y| {
+            let shade = (48_000 + x * 41 + y * 23) as u16;
+            let alpha = if (x + y) % 3 == 0 { 32_000 } else { 65_535 };
+            Rgba([shade, shade - 700, shade - 1_900, alpha])
+        }));
+        for image in [
+            DynamicImage::ImageLuma8(deep.to_luma8()),
+            DynamicImage::ImageLumaA8(deep.to_luma_alpha8()),
+            DynamicImage::ImageRgb8(deep.to_rgb8()),
+            DynamicImage::ImageLuma16(deep.to_luma16()),
+            DynamicImage::ImageLumaA16(deep.to_luma_alpha16()),
+            DynamicImage::ImageRgb16(deep.to_rgb16()),
+            deep,
+        ] {
+            let white = suggested_white_level(&image);
+            assert!((171..245).contains(&white), "{:?}: {white}", image.color());
+            assert_eq!(
+                white,
+                suggested_white_level(&DynamicImage::ImageRgba8(image.to_rgba8())),
+                "{:?}",
+                image.color()
+            );
+        }
     }
 
     #[test]
