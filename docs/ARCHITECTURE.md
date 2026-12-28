@@ -12,6 +12,18 @@ and isolated fixture environments select them for validation.
 per-tab view state, UI models, visible render requests, and native file dialogs.
 `src/document.rs` computes page geometry without depending on the UI or PDFium.
 
+The reader has one 36 px row for tools, tabs, page entry and zoom. Below 1080 px
+Save and Print move to the tools menu, and page and zoom steps to the View menu.
+Find, print, page editing, sharing and privacy panels cover the canvas. Review,
+recovery and mark editing stay docked because they are used with page clicks.
+The window keeps its native frame.
+
+The UI retains each status message as a notice until the user dismisses it, except
+for routine messages listed in `is-routine()` in `ui/workspace.slint`. The
+controller can classify routine messages with variable text through the
+`status-is-routine` callback. Slint reports only the last status set in one event
+loop turn, so the controller must not overwrite an important message in that turn.
+
 `src/pdf.rs` owns PDFium and all PDF documents on one dedicated worker thread.
 The UI sends bounded commands and polls bounded responses; no PDF engine handles
 cross the boundary. Render generations discard obsolete work after a tab, zoom,

@@ -61,7 +61,7 @@ professional styling; no oversized controls or excessive whitespace.
 
 | ID | Requirement |
 | --- | --- |
-| R-UI-1 | Layout: top toolbar, collapsible left sidebar, central document view, optional bottom status bar. |
+| R-UI-1 | Layout: one compact top row with tools and document tabs, collapsible left sidebar, central document view, optional bottom status bar (hidden by default). |
 | R-UI-2 | Toolbar: Open, Save/Save As, Print, Search, page-number jump, zoom out / current zoom / zoom in, Fit width, Fit page, Single page, Continuous, Two-page, Rotate view, Insert signature/stamp, Remarks toggle, Revision selector. |
 | R-UI-3 | Sidebar sections: Pages/thumbnails, Bookmarks/outline, Review/remarks list, optional Signature/stamp library. |
 | R-UI-4 | Status bar: current page/total, zoom level, view mode, remarks visible/hidden, active revision/review context. |

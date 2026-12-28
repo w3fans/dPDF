@@ -13,11 +13,50 @@ export struct MarkTile { index:int, px:float, py:float, pw:float, ph:float, bitm
 component ToolbarButton inherits Button {
     in property <string> description;
     accessible-label: self.description;
-    min-width: 34px;
-    preferred-width: 34px;
-    icon-size: 17px;
+    width: 32px;
+    height: 32px;
+    icon-size: 16px;
     colorize-icon: true;
     Tooltip { text: @markdown("\{root.description}"); }
+}
+
+// The native Button keeps focus, keyboard and accessibility behavior. Its label is
+// drawn separately because a long button text would push the close control away.
+component DocumentTabItem inherits Rectangle {
+    in property <string> name;
+    in property <bool> selected;
+    callback activated();
+    callback close-requested();
+    background: root.selected ? Palette.background : Palette.alternate-background;
+    Button {
+        x: 0px; y: 0px;
+        width: parent.width - 30px; height: 32px;
+        accessible-label: root.selected ? root.name + ", current document" : root.name;
+        clicked => { root.activated(); }
+        Tooltip { text: @markdown("\{root.name}"); }
+    }
+    Text {
+        x: 9px; y: 0px;
+        width: max(0px, parent.width - 46px); height: 32px;
+        text: root.name;
+        overflow: elide;
+        color: Palette.foreground;
+        font-weight: root.selected ? 600 : 400;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    Button {
+        x: parent.width - 29px; y: 2px;
+        width: 28px; height: 28px;
+        text: "×";
+        accessible-label: "Close " + root.name;
+        clicked => { root.close-requested(); }
+    }
+    if root.selected: Rectangle {
+        x: 0px; y: parent.height - 2px;
+        width: parent.width; height: 2px;
+        background: Palette.accent-background;
+    }
 }
 
 export component Workspace inherits Window {
@@ -27,7 +66,7 @@ export component Workspace inherits Window {
     min-width: 900px; min-height: 540px;
     default-font-size: 13px;
     in-out property <bool> dark: false;
-    in-out property <bool> sidebar-visible: true;
+    in-out property <bool> sidebar-visible: false;
     in-out property <bool> search-visible: false;
     in-out property <bool> share-visible: false;
     in-out property <bool> privacy-visible: false;
@@ -63,6 +102,68 @@ export component Workspace inherits Window {
             + (root.review-loaded ? "  ·  " + root.review-status : "")
         : "";
     out property <length> status-message-width: status-message.width;
+    // The detailed status bar is optional; page and zoom stay on the toolbar.
+    in-out property <bool> status-bar-visible: false;
+    // Messages stay over the canvas until acknowledged. Unknown text is always
+    // retained: only messages listed in is-routine() may disappear by themselves.
+    out property <string> notice;
+    out property <string> earlier-notices;
+    property <string> last-status;
+    property <bool> notices-expanded: false;
+    // Optional controller hook for routine messages with variable text.
+    pure callback status-is-routine(string) -> bool;
+    pure callback notice-history(string, string) -> string;
+    pure function is-routine(text: string) -> bool {
+        return root.status-is-routine(text)
+            || text == "Open a PDF to begin"
+            || text == "Ready — open a PDF"
+            || text == "Opened — view rotation and zoom do not change the PDF"
+            || text == "Page " + (root.current-page + 1) + " — Alt+Left returns to the link"
+            || text == "Undid remark edit"
+            || text == "Redid remark edit"
+            || text == "Remark added to the active revision"
+            || text == "Local recovery saved"
+            || text == "Local draft recovery is on"
+            || text == "Reading selected text…"
+            || text == "Copied saved PDF file path"
+            || text == "Opened saved PDF folder"
+            || text == "Output order updated — Save edited copy to apply"
+            || text == "Click a page to place the mark; Esc cancels"
+            || text == "Mark placed — drag to move or resize; Save copy to export"
+            || text == "Assembling pages…"
+            || text == "Submitting print job…"
+            || text == "Saving ordinary image overlays into a separate copy…"
+            || text == "Native print dialog open — the reader remains available";
+    }
+    public function post-notice(message: string) {
+        if (message != "" && message != root.notice && !root.is-routine(message)) {
+            if (root.notice != "") {
+                root.earlier-notices = root.notice-history(root.notice, root.earlier-notices);
+            }
+            root.notice = message;
+        }
+    }
+    changed status => {
+        if (root.status == "" && root.notice == root.last-status) {
+            root.notice = root.earlier-notices;
+            root.earlier-notices = "";
+        } else {
+            root.post-notice(root.status);
+        }
+        root.last-status = root.status;
+    }
+    public function acknowledge-notices() {
+        root.notice = "";
+        root.earlier-notices = "";
+        root.notices-expanded = false;
+        // Clearing the source lets the same error appear again next time.
+        root.status = "";
+    }
+    // Below this width Save and Print move to the tools menu.
+    // Do not make the implicit window size depend on its own width.
+    property <bool> compact-toolbar: false;
+    init => { root.compact-toolbar = root.width < 1080px; }
+    changed width => { root.compact-toolbar = root.width < 1080px; }
     in property <string> review-status;
     in property <string> review-count;
     in property <[ReviewTile]> review-tiles;
@@ -110,7 +211,7 @@ export component Workspace inherits Window {
     in property <string> printer-note;
     in property <[string]> printer-choices: ["System default", "Other printer…"];
     in-out property <int> printer-choice: 0;
-    in property <string> status: "Open a PDF to begin";
+    in-out property <string> status: "Open a PDF to begin";
     in property <string> document-title;
     in property <string> page-label: "0 / 0";
     in property <string> zoom-label: "100%";
@@ -146,7 +247,8 @@ export component Workspace inherits Window {
     in property <string> search-label;
     in property <[DocumentTab]> tabs;
     in-out property <length> tab-strip-x;
-    in property <length> tab-width: 212px;
+    // A single document uses its tab as the filename.
+    out property <length> tab-width: root.tabs.length == 1 ? min(420px, tab-area.width) : 156px;
     out property <float> tab-strip-width: tab-strip.visible-width / 1px;
     out property <float> tab-strip-height: tab-strip.visible-height / 1px;
     in property <[PageTile]> pages;
@@ -195,6 +297,8 @@ export component Workspace inherits Window {
     out property <float> viewport-window-x: canvas.absolute-position.x / 1px;
     out property <float> viewport-window-y: canvas.absolute-position.y / 1px;
     out property <float> reader-toolbar-height: reader-toolbar.height / 1px;
+    out property <float> toolbar-right-edge: (more-button.absolute-position.x + more-button.width) / 1px;
+    out property <float> reading-area-height: canvas.height / 1px;
     out property <float> viewport-width: canvas.visible-width / 1px;
     out property <float> viewport-height: canvas.visible-height / 1px;
     out property <float> sidebar-offset: -sidebar.content-y / 1px;
@@ -212,9 +316,62 @@ export component Workspace inherits Window {
     in-out property <int> print-scaling: 0;
     callback open();
     callback drop-page-at(data-transfer, float);
-    function toggle-page-tools() {
-        if !root.page-ops-visible { root.operation-pages = "" + (root.current-page + 1); }
-        root.page-ops-visible = !root.page-ops-visible;
+    // Floating tools share one slot. Stacking them can hide the bottom
+    // controls completely in a 540px window with a docked editor.
+    public function close-tools() {
+        root.share-visible = false;
+        root.privacy-visible = false;
+        root.confirm-clear-recovery = false;
+        root.page-ops-visible = false;
+        root.print-visible = false;
+    }
+    function prepare-tool() {
+        root.close-tools();
+        root.close-search-panel();
+        keys.focus();
+    }
+    public function toggle-page-tools() {
+        if root.page-ops-visible {
+            root.close-tools();
+        } else {
+            root.prepare-tool();
+            root.operation-pages = root.page-operation == 7 ? "1-" + root.page-count : "" + (root.current-page + 1);
+            root.page-ops-visible = true;
+        }
+    }
+    public function toggle-share() {
+        if root.share-visible { root.close-tools(); }
+        else { root.prepare-tool(); root.share-visible = true; }
+    }
+    // Conditional rows live in a child component of the popup. Closing
+    // the popup can drop their parent before the next root access.
+    // Run each action from the window, which outlives the menu.
+    function select-listed-tab(index: int) {
+        documents-menu.close();
+        root.select-tab(index);
+    }
+    function close-listed-tab(index: int) {
+        documents-menu.close();
+        root.close-tab(index);
+        keys.focus();
+    }
+    function menu-save-copy() {
+        overflow-menu.close();
+        root.save-copy();
+    }
+    function menu-print() {
+        overflow-menu.close();
+        root.request-print();
+    }
+    function menu-print-options() {
+        root.prepare-tool();
+        root.print-visible = true;
+        overflow-menu.close();
+    }
+    function show-find() {
+        root.close-tools();
+        root.search-visible = true;
+        search-input.focus();
     }
     callback open-mark-picker();
     callback open-mark-studio();
@@ -240,6 +397,7 @@ export component Workspace inherits Window {
     callback change-view(int);
     callback search(string);
     callback cancel-search();
+    callback edit-query(string);
     callback next-result(int);
     callback select-sidebar(int);
     in property <bool> link-hover;
@@ -257,6 +415,7 @@ export component Workspace inherits Window {
 
     background: Palette.background;
     changed page-operation => {
+        if (root.page-ops-visible) { root.operation-pages = "" + (root.current-page + 1); }
         if (root.page-operation == 0) { root.operation-source-pages = "1"; }
         if (root.page-operation == 1 || root.page-operation == 4) { root.operation-source-pages = ""; }
         if (root.page-operation == 7) { root.operation-pages = "1-" + root.page-count; }
@@ -288,8 +447,7 @@ export component Workspace inherits Window {
                 if (event.text == "p") { if root.has-document { root.request-print(); } return accept; }
                 if (event.text == "f") {
                     if root.has-document {
-                        root.search-visible = true;
-                        search-input.focus();
+                        root.show-find();
                     }
                     return accept;
                 }
@@ -303,12 +461,13 @@ export component Workspace inherits Window {
             if (event.text == Key.F1) { root.show-about(); return accept; }
             if (event.text == Key.F3) {
                 if root.has-document {
+                    root.close-tools();
                     root.search-visible = true;
                     root.next-result(event.modifiers.shift ? -1 : 1);
                 }
                 return accept;
             }
-            if (event.text == Key.Escape) { view-menu.close(); overflow-menu.close(); root.zoom-entry = root.zoom-label; keys.focus(); root.review-tool=0; root.clear-selection(); root.close-search-panel(); root.share-visible = false; root.privacy-visible = false; root.print-visible = false; root.page-ops-visible = false; return accept; }
+            if (event.text == Key.Escape) { view-menu.close(); overflow-menu.close(); documents-menu.close(); root.zoom-entry = root.zoom-label; keys.focus(); root.review-tool=0; root.clear-selection(); root.close-search-panel(); root.close-tools(); return accept; }
             return reject;
         }
         key-pressed(event) => {
@@ -359,24 +518,30 @@ export component Workspace inherits Window {
         VerticalLayout {
             spacing: 0px; padding: 0px;
             reader-toolbar := Rectangle {
-                height: 42px;
+                height: 36px;
                 background: Palette.alternate-background;
                 min-width: 0px; preferred-width: 0px;
                 HorizontalLayout {
-                    padding: 5px; spacing: 4px;
+                    padding-left: 4px; padding-right: 4px;
+                    padding-top: 2px; padding-bottom: 2px;
+                    spacing: 2px;
                     ToolbarButton {
                         description: root.sidebar-visible ? "Hide sidebar (F9)" : "Show sidebar (F9)";
                         icon: @image-url("assets/toolbar-sidebar.png");
                         clicked => { root.sidebar-visible = !root.sidebar-visible; }
                     }
-                    Button { text: "Open"; clicked => { root.open(); } }
                     ToolbarButton {
+                        description: "Open PDF (Ctrl+O)";
+                        icon: @image-url("assets/toolbar-open.svg");
+                        clicked => { root.open(); }
+                    }
+                    if !root.compact-toolbar: ToolbarButton {
                         description: "Save a copy (Ctrl+S)";
                         icon: @image-url("assets/toolbar-save.png");
                         enabled: root.has-document;
                         clicked => { root.save-copy(); }
                     }
-                    ToolbarButton {
+                    if !root.compact-toolbar: ToolbarButton {
                         description: "Print (Ctrl+P)";
                         icon: @image-url("assets/toolbar-print.png");
                         enabled: root.has-document;
@@ -390,53 +555,139 @@ export component Workspace inherits Window {
                             if (root.search-visible) {
                                 root.close-search-panel();
                             } else {
-                                root.search-visible = true;
-                                search-input.focus();
+                                root.show-find();
                             }
                         }
                     }
-                    Rectangle { horizontal-stretch: 1; }
-                    ToolbarButton { description: "Previous page"; text: "‹"; enabled: root.has-document; clicked => { root.navigate(-1); } }
+                    tab-area := TouchArea {
+                        property <length> hidden-width: max(0px, root.tabs.length * root.tab-width - tab-strip.visible-width);
+                        horizontal-stretch: 1;
+                        min-width: 0px; preferred-width: 0px;
+                        scroll-event(event) => {
+                            if (self.hidden-width > 0px && event.delta-y != 0px) {
+                                root.tab-strip-x = max(-self.hidden-width, min(0px, root.tab-strip-x + event.delta-y));
+                                return accept;
+                            }
+                            return reject;
+                        }
+                        // Explicit geometry keeps tab widths out of the toolbar's layout constraints.
+                        tab-strip := ScrollView {
+                            x: 0px; y: 0px;
+                            width: parent.width; height: 32px;
+                            visible: root.tabs.length > 0;
+                            vertical-scrollbar-policy: always-off;
+                            horizontal-scrollbar-policy: always-off;
+                            content-x <=> root.tab-strip-x;
+                            content-width: root.tabs.length * root.tab-width;
+                            content-height: 32px;
+                            for tab[index] in root.tabs: DocumentTabItem {
+                                x: index * root.tab-width; y: 0px;
+                                width: root.tab-width - 2px; height: 32px;
+                                name: tab.name;
+                                selected: tab.selected;
+                                activated => { root.select-tab(index); }
+                                close-requested => { root.close-tab(index); }
+                            }
+                        }
+                    }
+                    if root.tabs.length > 1: ToolbarButton {
+                        description: "All open documents (" + root.tabs.length + ")";
+                        icon: @image-url("assets/toolbar-documents.svg");
+                        clicked => { view-menu.close(); overflow-menu.close(); documents-menu.show(); }
+                    }
+                    if !root.compact-toolbar: ToolbarButton { description: "Previous page (Page Up)"; text: "‹"; enabled: root.has-document; clicked => { root.navigate(-1); } }
                     page-input := LineEdit {
                         accessible-label: "Page number";
                         changed has-focus => { root.jump-editing = self.has-focus; if !self.has-focus { root.jump-text = root.has-document ? "" + (root.current-page + 1) : ""; } }
-                        text <=> root.jump-text; width: 56px; placeholder-text: "Page"; enabled: root.has-document;
+                        text <=> root.jump-text; width: 54px; placeholder-text: "Page"; enabled: root.has-document;
                         accepted => { root.jump(self.text); keys.focus(); }
                     }
-                    Text { text: root.page-label; vertical-alignment: center; min-width: 45px; color: Palette.foreground; }
-                    ToolbarButton { description: "Next page"; text: "›"; enabled: root.has-document; clicked => { root.navigate(1); } }
-                    Rectangle { horizontal-stretch: 1; }
-                    ToolbarButton { description: "Zoom out (Ctrl+−)"; text: "−"; enabled: root.has-document; clicked => { root.zoom(1 / 1.2); } }
+                    Text { text: root.page-label; vertical-alignment: center; width: 48px; overflow: elide; color: Palette.foreground; }
+                    if !root.compact-toolbar: ToolbarButton { description: "Next page (Page Down)"; text: "›"; enabled: root.has-document; clicked => { root.navigate(1); } }
+                    if !root.compact-toolbar: ToolbarButton { description: "Zoom out (Ctrl+−)"; text: "−"; enabled: root.has-document; clicked => { root.zoom(1 / 1.2); } }
                     zoom-input := LineEdit {
                         accessible-label: "Zoom percentage";
                         changed has-focus => { root.zoom-editing = self.has-focus; if !self.has-focus { root.zoom-entry = root.zoom-label; } }
-                        text <=> root.zoom-entry; placeholder-text: "Zoom %"; width: 68px; enabled: root.has-document;
+                        text <=> root.zoom-entry; placeholder-text: "Zoom %"; width: 62px; enabled: root.has-document;
                         accepted => { root.set-zoom(self.text); keys.focus(); }
                     }
-                    ToolbarButton { description: "Zoom in (Ctrl++)"; text: "+"; enabled: root.has-document; clicked => { root.zoom(1.2); } }
-                    Button { text: "View"; clicked => { overflow-menu.close(); view-menu.show(); } }
-                    Button {
-                        text: "Marks";
-                        enabled: root.has-document && !root.password-required;
-                        Tooltip { text: @markdown("Place a saved signature or stamp"); }
-                        clicked => { view-menu.close(); overflow-menu.close(); root.open-mark-picker(); }
+                    if !root.compact-toolbar: ToolbarButton { description: "Zoom in (Ctrl++)"; text: "+"; enabled: root.has-document; clicked => { root.zoom(1.2); } }
+                    ToolbarButton {
+                        description: root.has-document ? "Fit and view: " + root.view-label + ", " + root.zoom-label : "Fit and view";
+                        icon: @image-url("assets/toolbar-view.svg");
+                        clicked => { overflow-menu.close(); documents-menu.close(); view-menu.show(); }
                     }
                     ToolbarButton {
-                        description: "Document tools and settings";
+                        description: "Place a saved signature or stamp";
+                        icon: @image-url("assets/toolbar-marks.svg");
+                        enabled: root.has-document && !root.password-required;
+                        clicked => { view-menu.close(); overflow-menu.close(); documents-menu.close(); root.open-mark-picker(); }
+                    }
+                    more-button := ToolbarButton {
+                        description: root.review-loaded ? "Document tools and settings. " + root.review-status : "Document tools and settings";
                         icon: @image-url("assets/toolbar-more.png");
-                        clicked => { view-menu.close(); overflow-menu.show(); }
+                        clicked => { view-menu.close(); documents-menu.close(); overflow-menu.show(); }
+                    }
+                }
+                documents-menu := PopupWindow {
+                    x: max(4px, tab-area.x + tab-area.width + 34px - self.width);
+                    y: parent.height;
+                    width: 340px; height: min(root.tabs.length, 10) * 34px + 12px;
+                    close-policy: PopupClosePolicy.close-on-click-outside;
+                    FocusScope {
+                        init => { self.focus(); }
+                        key-pressed(event) => {
+                            if (event.text == Key.Escape) { documents-menu.close(); keys.focus(); return accept; }
+                            return reject;
+                        }
+                        Rectangle {
+                            background: Palette.background;
+                            border-width: 1px; border-color: Palette.foreground;
+                            ScrollView {
+                                x: 6px; y: 6px;
+                                width: parent.width - 12px; height: parent.height - 12px;
+                                horizontal-scrollbar-policy: always-off;
+                                // Leaves room for the scrollbar beside the close buttons.
+                                content-width: 310px;
+                                content-height: root.tabs.length * 34px;
+                                for tab[index] in root.tabs: DocumentTabItem {
+                                    x: 0px; y: index * 34px;
+                                    width: 310px; height: 32px;
+                                    name: tab.name;
+                                    selected: tab.selected;
+                                    activated => { root.select-listed-tab(index); }
+                                    close-requested => { root.close-listed-tab(index); }
+                                }
+                            }
+                        }
                     }
                 }
                 view-menu := PopupWindow {
-                    x: parent.width - self.width - 42px;
+                    x: parent.width - self.width - 72px;
                     y: parent.height;
-                    width: 186px; height: 182px;
+                    width: 236px; height: 288px;
                     close-policy: PopupClosePolicy.close-on-click-outside;
+                    FocusScope {
+                    init => { self.focus(); }
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape) { view-menu.close(); keys.focus(); return accept; }
+                        return reject;
+                    }
                     Rectangle {
                         background: Palette.background;
                         border-width: 1px; border-color: Palette.foreground;
                         VerticalLayout {
-                            padding: 8px; spacing: 4px;
+                            padding: 6px; spacing: 3px;
+                            HorizontalLayout {
+                                spacing: 3px;
+                                Button { text: "Previous"; accessible-label: "Previous page"; horizontal-stretch: 1; enabled: root.has-document; clicked => { root.navigate(-1); } }
+                                Button { text: "Next"; accessible-label: "Next page"; horizontal-stretch: 1; enabled: root.has-document; clicked => { root.navigate(1); } }
+                            }
+                            HorizontalLayout {
+                                spacing: 3px;
+                                Button { text: "Zoom out"; horizontal-stretch: 1; enabled: root.has-document; clicked => { root.zoom(1 / 1.2); } }
+                                Button { text: "Zoom in"; horizontal-stretch: 1; enabled: root.has-document; clicked => { root.zoom(1.2); } }
+                            }
                             Button { text: "Fit width"; enabled: root.has-document; clicked => { view-menu.close(); root.fit(1); } }
                             Button { text: "Fit page"; enabled: root.has-document; clicked => { view-menu.close(); root.fit(2); } }
                             Button { text: "Actual size (100%)"; enabled: root.has-document; clicked => { view-menu.close(); root.fit(0); } }
@@ -447,21 +698,33 @@ export component Workspace inherits Window {
                                 current-index <=> root.view-mode;
                                 selected => { root.change-view(self.current-index); view-menu.close(); keys.focus(); }
                             }
+                            CheckBox { text: "Detailed status bar"; checked <=> root.status-bar-visible; }
                         }
+                    }
                     }
                 }
                 overflow-menu := PopupWindow {
                     x: parent.width - self.width - 5px;
                     y: parent.height;
-                    width: 235px; height: 386px;
+                    width: 235px;
+                    // Every row must fit below the toolbar in a 540 px high window.
+                    height: 350px + (root.native-printing ? 34px : 0px) + (root.compact-toolbar ? 68px : 0px);
                     close-policy: PopupClosePolicy.close-on-click-outside;
+                    FocusScope {
+                    init => { self.focus(); }
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape) { overflow-menu.close(); keys.focus(); return accept; }
+                        return reject;
+                    }
                     Rectangle {
                         background: Palette.background;
                         border-width: 1px; border-color: Palette.foreground;
                         VerticalLayout {
-                            padding: 8px; spacing: 4px;
+                            padding: 6px; spacing: 2px;
+                            if root.compact-toolbar: Button { text: "Save a copy…"; enabled: root.has-document; clicked => { root.menu-save-copy(); } }
+                            if root.compact-toolbar: Button { text: "Print…"; enabled: root.has-document; clicked => { root.menu-print(); } }
                             Button { text: "Copy selected text"; enabled: root.text-selected; clicked => { overflow-menu.close(); root.copy-text(); } }
-                            Button { text: "Share…"; enabled: root.has-document; clicked => { overflow-menu.close(); root.share-visible = !root.share-visible; } }
+                            Button { text: "Share…"; enabled: root.has-document; clicked => { overflow-menu.close(); root.toggle-share(); } }
                             Button { text: "Edit pages…"; enabled: root.has-document && !root.export-busy; clicked => { overflow-menu.close(); root.toggle-page-tools(); } }
                             Button { text: "Mark studio…"; clicked => { overflow-menu.close(); root.open-mark-studio(); } }
                             Button { text: "Review…"; enabled: root.has-document; clicked => { overflow-menu.close(); root.review-visible = !root.review-visible; } }
@@ -473,9 +736,9 @@ export component Workspace inherits Window {
                                 enabled: root.has-document && root.review-ready;
                                 selected => { root.choose-revision(self.current-index); overflow-menu.close(); keys.focus(); }
                             }
-                            if root.native-printing: Button { text: "Print options…"; enabled: root.has-document; clicked => { overflow-menu.close(); root.print-visible = true; } }
+                            if root.native-printing: Button { text: "Print options…"; enabled: root.has-document; clicked => { root.menu-print-options(); } }
                             Button { text: root.dark ? "Light theme" : "Dark theme"; clicked => { overflow-menu.close(); root.dark = !root.dark; } }
-                            Button { text: "Privacy…"; clicked => { overflow-menu.close(); root.confirm-clear-recovery = false; root.show-privacy(); root.privacy-visible = !root.privacy-visible; } }
+                            Button { text: "Privacy…"; clicked => { overflow-menu.close(); if root.privacy-visible { root.close-tools(); } else { root.prepare-tool(); root.show-privacy(); root.privacy-visible = true; } } }
                             Button {
                                 text: "About dPDF";
                                 Tooltip { text: @markdown("dPDF \{root.app-version}"); }
@@ -483,91 +746,11 @@ export component Workspace inherits Window {
                             }
                         }
                     }
-                }
-            }
-            tab-strip := ScrollView {
-                visible: root.tabs.length > 0;
-                height: root.tabs.length == 0 ? 0px : root.tabs.length * root.tab-width > self.width ? 52px : 34px;
-                vertical-scrollbar-policy: always-off;
-                content-x <=> root.tab-strip-x;
-                content-width: root.tabs.length * root.tab-width;
-                content-height: 32px;
-                for tab[index] in root.tabs: Rectangle {
-                    x: index * root.tab-width; width: root.tab-width - 2px; height: 32px;
-                    background: tab.selected ? Palette.background : Palette.alternate-background;
-                    HorizontalLayout {
-                        padding: 3px; spacing: 2px;
-                        Button { text: tab.name; horizontal-stretch: 1; clicked => { root.select-tab(index); } }
-                        Button { text: "×"; width: 28px; clicked => { root.close-tab(index); } }
                     }
                 }
             }
-            Rectangle {
-                visible: root.search-visible;
-                height: root.search-visible ? 40px : 0px; background: Palette.alternate-background;
-                HorizontalLayout {
-                    padding: 5px; spacing: 5px;
-                    search-input := LineEdit { changed has-focus => { root.search-editing = self.has-focus; } text <=> root.query; placeholder-text: "Find text in this document"; accepted => { root.search(self.text); } }
-                    Button { text: "Search"; clicked => { root.search(root.query); } }
-                    Button { text: "Previous"; clicked => { root.next-result(-1); } }
-                    Button { text: "Next"; clicked => { root.next-result(1); } }
-                    Text { text: root.search-label; min-width: 150px; color: Palette.foreground; vertical-alignment: center; }
-                    Button { text: "×"; clicked => { root.close-search-panel(); } }
-                }
-            }
-            if root.privacy-visible: Rectangle {
-                height: 76px; background: Palette.alternate-background;
-                VerticalLayout {
-                    padding: 5px; spacing: 4px;
-                    HorizontalLayout {
-                        spacing: 5px;
-                        CheckBox {
-                            text: "Keep local draft recovery";
-                            checked <=> root.recovery-enabled;
-                            enabled: root.recovery-allowed && !root.recovery-busy;
-                            toggled => { root.set-recovery-enabled(self.checked); }
-                        }
-                        Text { text: root.recovery-summary; color: Palette.foreground; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
-                        Button { text: "×"; clicked => { root.privacy-visible = false; root.confirm-clear-recovery = false; keys.focus(); } }
-                    }
-                    HorizontalLayout {
-                        spacing: 5px;
-                        Button {
-                            text: root.confirm-clear-recovery ? "Confirm: delete all drafts" : "Delete all recovery drafts…";
-                            enabled: root.recovery-allowed && !root.recovery-busy;
-                            clicked => {
-                                if (root.confirm-clear-recovery) { root.confirm-clear-recovery = false; root.clear-recovery(); }
-                                else { root.confirm-clear-recovery = true; }
-                            }
-                        }
-                        if root.confirm-clear-recovery: Button { text: "Keep drafts"; clicked => { root.confirm-clear-recovery = false; } }
-                        Text { text: root.confirm-clear-recovery ? "Deletes every saved checkpoint, including other sessions' drafts. Open tabs keep their unsaved work." : "Recovery files contain PDF and signature images. Saved PDFs, assets and preferences are not affected."; color: Palette.foreground; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
-                    }
-                }
-            }
-            if root.share-visible && root.has-document: Rectangle {
-                height: 76px; background: Palette.alternate-background;
-                VerticalLayout {
-                    padding: 5px; spacing: 4px;
-                    HorizontalLayout {
-                        spacing: 5px;
-                        Text { text: root.share-use-copy ? "Saved copy:" : "Open PDF:"; color: Palette.foreground; vertical-alignment: center; }
-                        Text { text: root.share-use-copy ? root.share-copy-path : root.document-title; color: Palette.foreground; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
-                        if root.share-copy-path != "": Button {
-                            text: root.share-use-copy ? "Use open PDF" : "Use saved copy";
-                            clicked => { root.share-use-copy = !root.share-use-copy; }
-                        }
-                        Button { text: "×"; clicked => { root.share-visible = false; keys.focus(); } }
-                    }
-                    HorizontalLayout {
-                        spacing: 5px;
-                        Button { text: "Copy file path"; enabled: root.share-ready && !root.export-busy; clicked => { root.share-file(1); } }
-                        Button { text: "Open folder"; enabled: root.share-ready && !root.share-busy && !root.export-busy; clicked => { root.share-file(0); } }
-                        Button { text: "Save copy…"; enabled: !root.export-busy; clicked => { root.save-copy(); } }
-                        Text { text: root.share-ready ? "Attach the saved PDF in your email app." : "Save a copy first to include unsaved marks or remarks."; color: Palette.foreground; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
-                    }
-                }
-            }
+            // Review, recovery and mark editing stay docked: they are used together
+            // with clicks on the page, so they must not cover it.
             if root.review-visible: Rectangle {
                 height:120px;background:Palette.alternate-background;
                 VerticalLayout {
@@ -647,45 +830,6 @@ export component Workspace inherits Window {
                         Button { text: "Remove"; enabled: root.mark-selected; clicked => { root.remove-mark(); } }
                         Button { text: "Save copy…"; enabled: root.has-marks && !root.export-busy; clicked => { root.save-copy(); } }
                         if root.mark-pending: Button { text: "Cancel"; clicked => { root.cancel-mark(); } }
-                    }
-                }
-            }
-            if root.page-ops-visible: Rectangle {
-                height: 124px; background: Palette.alternate-background;
-                VerticalLayout {
-                    padding: 5px; spacing: 4px;
-                    Text { text: "Save an edited copy. Page assembly invalidates existing cryptographic signatures in the result."; color: Palette.foreground; overflow: elide; }
-                    HorizontalLayout {
-                        spacing: 5px;
-                        ComboBox { model: ["Replace page", "Insert pages", "Remove pages", "Extract pages", "Merge files", "Rotate clockwise", "Rotate counterclockwise", "Reorder pages"]; current-index <=> root.page-operation; width: 220px; }
-                        if root.page-operation != 4: LineEdit { changed has-focus => { root.operation-pages-editing = self.has-focus; } text <=> root.operation-pages; placeholder-text: root.page-operation < 2 ? "Target page" : "Pages: 1-3,7"; accepted => { if (root.arranging) { root.apply-page-order(); } } }
-                        if root.page-operation < 2 || root.page-operation == 4: LineEdit { changed has-focus => { root.operation-source-editing = self.has-focus; } text <=> root.operation-source-pages; placeholder-text: "Source pages (blank = all)"; }
-                        Button { text: root.export-busy ? "Saving…" : "Save edited copy…"; enabled: !root.export-busy; clicked => { root.export-pages(); } }
-                        Button { text: "Close"; clicked => { root.page-ops-visible = false; } }
-                    }
-                    Text { text: "Edited copies are unencrypted. Original files are preserved."; color: Palette.foreground; overflow: elide; }
-                    Text { text: root.page-operation == 1 ? "Insert PDF/image before the target page; page count + 1 appends. Images fit A4." : root.page-operation == 7 ? "Drag thumbnails to set output order, then Save edited copy. Page text stays in original order until export." : root.page-operation == 0 ? "Replace with a PDF page or PNG/JPEG scan. Images fit the target page without cropping." : root.page-operation == 4 ? "Append PDFs or PNG/JPEG scans in selected order. Images fit A4." : "Blank page selection means all pages. Existing source files are preserved."; color: Palette.foreground; overflow: elide; }
-                }
-            }
-            if root.print-visible: Rectangle {
-                height: 108px; background: Palette.alternate-background;
-                VerticalLayout {
-                    padding: 5px; spacing: 3px;
-                    Text { text: root.printer-loading ? "Finding printers…" : root.printer-note; color: Palette.foreground; overflow: elide; }
-                    HorizontalLayout {
-                        spacing: 5px;
-                        LineEdit { changed has-focus => { root.print-range-editing = self.has-focus; } text <=> root.print-range; placeholder-text: "All pages, or a range such as 1-3,7"; }
-                        ComboBox { model: ["Fit to paper", "Actual size"]; current-index <=> root.print-scaling; }
-                        Button { text: "Current page"; clicked => { root.print-range = "" + (root.current-page + 1); } }
-                    }
-                    HorizontalLayout {
-                        spacing: 5px;
-                        ComboBox { model: root.printer-choices; current-index <=> root.printer-choice; selected(value) => { root.choose-printer(self.current-index); } }
-                        if root.printer-choice == root.printer-choices.length - 1: LineEdit { changed has-focus => { root.printer-name-editing = self.has-focus; } text <=> root.printer-name; placeholder-text: "Printer name"; }
-                        Button { text: "Refresh"; enabled: !root.printer-loading; clicked => { root.discover-printers(); } }
-                        if root.native-printing: Button { text: "System dialog…"; enabled: !root.print-busy; clicked => { root.native-print-document(); } }
-                        Button { text: root.print-busy ? "Submitting…" : root.native-printing ? "Quick Print" : "Print"; enabled: !root.print-busy; clicked => { root.print-document(); } }
-                        Button { text: "Cancel"; clicked => { root.print-visible = false; } }
                     }
                 }
             }
@@ -884,10 +1028,170 @@ export component Workspace inherits Window {
                         Text { text: "A compact workspace for everyday PDFs"; color: root.dark ? #c0c7d2 : #4b586b; horizontal-alignment: center; }
                         HorizontalLayout { alignment: center; Button { text: "Open PDF…   Ctrl+O"; clicked => { root.open(); } } }
                     }
+                    // Temporary tools open over the canvas, so opening one never
+                    // changes the zoom or the reading position.
+                    tool-overlay := Rectangle {
+                        x: 0px; y: 0px;
+                        width: parent.width; height: tool-panels.preferred-height;
+                        visible: root.privacy-visible || (root.share-visible && root.has-document) || root.page-ops-visible || root.print-visible;
+                        background: Palette.alternate-background;
+                        TouchArea { scroll-event(event) => { return accept; } }
+                        tool-panels := VerticalLayout {
+                            if root.privacy-visible: Rectangle {
+                                height: 84px;
+                                VerticalLayout {
+                                    padding: 5px; spacing: 4px;
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        CheckBox {
+                                            text: "Keep local draft recovery";
+                                            checked <=> root.recovery-enabled;
+                                            enabled: root.recovery-allowed && !root.recovery-busy;
+                                            toggled => { root.set-recovery-enabled(self.checked); }
+                                        }
+                                        Text { text: root.recovery-summary; color: Palette.foreground; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                                        Button { text: "×"; accessible-label: "Close privacy settings"; clicked => { root.privacy-visible = false; root.confirm-clear-recovery = false; keys.focus(); } }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        Button {
+                                            text: root.confirm-clear-recovery ? "Confirm: delete all drafts" : "Delete all recovery drafts…";
+                                            enabled: root.recovery-allowed && !root.recovery-busy;
+                                            clicked => {
+                                                if (root.confirm-clear-recovery) { root.confirm-clear-recovery = false; root.clear-recovery(); }
+                                                else { root.confirm-clear-recovery = true; }
+                                            }
+                                        }
+                                        if root.confirm-clear-recovery: Button { text: "Keep drafts"; clicked => { root.confirm-clear-recovery = false; } }
+                                        Text { text: root.confirm-clear-recovery ? "Deletes every saved checkpoint, including other sessions' drafts. Open tabs keep their unsaved work." : "Recovery files contain PDF and signature images. Saved PDFs, assets and preferences are not affected."; color: Palette.foreground; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+                                    }
+                                }
+                            }
+                            if root.share-visible && root.has-document: Rectangle {
+                                height: 76px;
+                                VerticalLayout {
+                                    padding: 5px; spacing: 4px;
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        Text { text: root.share-use-copy ? "Saved copy:" : "Open PDF:"; color: Palette.foreground; vertical-alignment: center; }
+                                        Text { text: root.share-use-copy ? root.share-copy-path : root.document-title; color: Palette.foreground; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                                        if root.share-copy-path != "": Button {
+                                            text: root.share-use-copy ? "Use open PDF" : "Use saved copy";
+                                            clicked => { root.share-use-copy = !root.share-use-copy; }
+                                        }
+                                        Button { text: "×"; accessible-label: "Close sharing"; clicked => { root.share-visible = false; keys.focus(); } }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        Button { text: "Copy file path"; enabled: root.share-ready && !root.export-busy; clicked => { root.share-file(1); } }
+                                        Button { text: "Open folder"; enabled: root.share-ready && !root.share-busy && !root.export-busy; clicked => { root.share-file(0); } }
+                                        Button { text: "Save copy…"; enabled: !root.export-busy; clicked => { root.save-copy(); } }
+                                        Text { text: root.share-ready ? "Attach the saved PDF in your email app." : "Save a copy first to include unsaved marks or remarks."; color: Palette.foreground; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+                                    }
+                                }
+                            }
+                            if root.page-ops-visible: Rectangle {
+                                height: 124px;
+                                VerticalLayout {
+                                    padding: 5px; spacing: 4px;
+                                    Text { text: "Save an edited copy. Page assembly invalidates existing cryptographic signatures in the result."; color: Palette.foreground; overflow: elide; }
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        ComboBox { model: ["Replace page", "Insert pages", "Remove pages", "Extract pages", "Merge files", "Rotate clockwise", "Rotate counterclockwise", "Reorder pages"]; current-index <=> root.page-operation; width: 220px; }
+                                        if root.page-operation != 4: LineEdit { min-width: 90px; changed has-focus => { root.operation-pages-editing = self.has-focus; } text <=> root.operation-pages; placeholder-text: root.page-operation < 2 ? "Target page" : "Pages: 1-3,7"; accepted => { if (root.arranging) { root.apply-page-order(); } } }
+                                        if root.page-operation < 2 || root.page-operation == 4: LineEdit { min-width: 90px; changed has-focus => { root.operation-source-editing = self.has-focus; } text <=> root.operation-source-pages; placeholder-text: "Source pages (blank = all)"; }
+                                        Button { text: root.export-busy ? "Saving…" : "Save edited copy…"; enabled: !root.export-busy; clicked => { root.export-pages(); } }
+                                        Button { text: "Close"; clicked => { root.page-ops-visible = false; keys.focus(); } }
+                                    }
+                                    Text { text: "Edited copies are unencrypted. Original files are preserved."; color: Palette.foreground; overflow: elide; }
+                                    Text { text: root.page-operation == 1 ? "Insert PDF/image before the target page; page count + 1 appends. Images fit A4." : root.page-operation == 7 ? "Drag thumbnails to set output order, then Save edited copy. Page text stays in original order until export." : root.page-operation == 0 ? "Replace with a PDF page or PNG/JPEG scan. Images fit the target page without cropping." : root.page-operation == 4 ? "Append PDFs or PNG/JPEG scans in selected order. Images fit A4." : "Blank page selection means all pages. Existing source files are preserved."; color: Palette.foreground; overflow: elide; }
+                                }
+                            }
+                            if root.print-visible: Rectangle {
+                                height: 108px;
+                                VerticalLayout {
+                                    padding: 5px; spacing: 3px;
+                                    Text { text: root.printer-loading ? "Finding printers…" : root.printer-note; color: Palette.foreground; overflow: elide; }
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        LineEdit { changed has-focus => { root.print-range-editing = self.has-focus; } text <=> root.print-range; placeholder-text: "All pages, or a range such as 1-3,7"; }
+                                        ComboBox { model: ["Fit to paper", "Actual size"]; current-index <=> root.print-scaling; }
+                                        Button { text: "Current page"; clicked => { root.print-range = "" + (root.current-page + 1); } }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        ComboBox { model: root.printer-choices; current-index <=> root.printer-choice; selected(value) => { root.choose-printer(self.current-index); } }
+                                        if root.printer-choice == root.printer-choices.length - 1: LineEdit { min-width: 90px; changed has-focus => { root.printer-name-editing = self.has-focus; } text <=> root.printer-name; placeholder-text: "Printer name"; }
+                                        Button { text: "Refresh"; enabled: !root.printer-loading; clicked => { root.discover-printers(); } }
+                                        if root.native-printing: Button { text: "System dialog…"; enabled: !root.print-busy; clicked => { root.native-print-document(); } }
+                                        Button { text: root.print-busy ? "Submitting…" : root.native-printing ? "Quick Print" : "Print"; enabled: !root.print-busy; clicked => { root.print-document(); } }
+                                        Button { text: "Cancel"; clicked => { root.print-visible = false; keys.focus(); } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        visible: root.search-visible;
+                        x: max(8px, parent.width - self.width - 22px);
+                        y: (tool-overlay.visible ? tool-overlay.height : 0px) + 8px;
+                        width: min(600px, parent.width - 30px); height: 42px;
+                        background: Palette.alternate-background;
+                        border-width: 1px; border-color: Palette.border; border-radius: 4px;
+                        TouchArea { scroll-event(event) => { return accept; } }
+                        HorizontalLayout {
+                            padding: 5px; spacing: 4px;
+                            search-input := LineEdit { min-width: 120px; changed has-focus => { root.search-editing = self.has-focus; } text <=> root.query; edited(text) => { root.edit-query(text); } placeholder-text: "Find text in this document"; accepted => { root.search(self.text); } }
+                            Text { text: root.search-label; width: 130px; overflow: elide; color: Palette.foreground; vertical-alignment: center; }
+                            Button { text: "Search"; clicked => { root.search(root.query); } }
+                            ToolbarButton { description: "Previous match (Shift+F3)"; text: "‹"; clicked => { root.next-result(-1); } }
+                            ToolbarButton { description: "Next match (F3)"; text: "›"; clicked => { root.next-result(1); } }
+                            ToolbarButton { description: "Close Find (Esc)"; text: "×"; clicked => { root.close-search-panel(); } }
+                        }
+                    }
+                    // Progress is shown only while work runs. Notices remain until acknowledged.
+                    if root.notice != "" || root.busy || root.export-busy || root.print-busy: Rectangle {
+                        x: 12px; y: parent.height - self.height - 20px;
+                        width: min(680px, parent.width - 40px);
+                        height: root.notice != "" && root.notices-expanded ? 150px : 40px;
+                        background: Palette.background;
+                        border-width: 1px; border-color: Palette.foreground; border-radius: 4px;
+                        clip: true;
+                        TouchArea { scroll-event(event) => { return accept; } }
+                        HorizontalLayout {
+                            padding: 4px; padding-left: 10px; spacing: 4px;
+                            if root.notice == "" || !root.notices-expanded: Text {
+                                text: root.notice != "" ? root.notice : "Working…  " + root.status;
+                                overflow: elide; horizontal-stretch: 1;
+                                color: Palette.foreground; vertical-alignment: center;
+                            }
+                            if root.notice != "" && root.notices-expanded: ScrollView {
+                                horizontal-stretch: 1;
+                                horizontal-scrollbar-policy: always-off;
+                                VerticalLayout {
+                                    alignment: start; spacing: 6px;
+                                    Text { text: root.notice; wrap: word-wrap; color: Palette.foreground; }
+                                    if root.earlier-notices != "": Text { text: "Earlier: " + root.earlier-notices; wrap: word-wrap; color: Palette.foreground; }
+                                }
+                            }
+                            if root.notice != "": VerticalLayout {
+                                alignment: start;
+                                Button {
+                                    text: root.notices-expanded ? "Less" : root.earlier-notices != "" ? "Show all" : "Details";
+                                    clicked => { root.notices-expanded = !root.notices-expanded; }
+                                }
+                            }
+                            if root.notice != "": VerticalLayout {
+                                alignment: start;
+                                Button { text: "Dismiss"; clicked => { root.acknowledge-notices(); keys.focus(); } }
+                            }
+                        }
+                    }
                 }
             }
             Rectangle {
-                height: 28px; background: Palette.alternate-background;
+                visible: root.status-bar-visible;
+                height: root.status-bar-visible ? 28px : 0px; background: Palette.alternate-background;
                 min-width: 0px; preferred-width: 0px;
                 status-message := Text {
                     x: 8px; y: 0px;

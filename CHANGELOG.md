@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fit document tabs, tools, page entry and zoom into one 36 px row. Open the document list to switch or close tabs. Narrow windows put Save and Print in the tools menu. View can restore the sidebar and status bar.
+- Preserve the active tab’s drafts and reset page and print ranges when switching documents. Keep export warnings visible even if the saved file cannot reopen.
+- Editing Find clears old results. F3 starts at the first new match and Shift+F3 at the last. Ignore blank searches.
 - Keep links, bookmarks and named destinations attached to the correct pages after editing. Remove stale jumps, preserve independent actions and report missing targets when reopening the saved copy.
 - Fix invisible field values after combining filled forms. When merged, replaced or inserted pages came from a form that uses the same font name as the original (for example two copies of one form), qpdf renamed the font for the copied fields but left their drawing unchanged, so Papers, Okular and other Poppler viewers showed those fields empty. dPDF now restores the name inside each affected field appearance; page content stays byte-identical.
 

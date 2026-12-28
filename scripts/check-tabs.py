@@ -30,7 +30,7 @@ def main():
         fixture = folder / 'Original — tabs.pdf'
         fixture.write_bytes(sample.make_pdf(2))
         original = fixture.read_bytes()
-        with private.display(folder, args.xvfb) as env:
+        with private.display(folder, args.xvfb, screen='2560x1800x24') as env:
             env.update(DPDF_SMOKE_TABS='1', SLINT_SCALE_FACTOR=str(args.scale),
                        DPDF_PDFIUM_LIBRARY=str(args.pdfium.resolve()))
             if args.snapshot:
@@ -47,9 +47,14 @@ def main():
                 'dispatched Ctrl+Tab and Ctrl+Shift+Tab wrap and reveal their selected document',
                 'switching from page and zoom text cancels drafts and restores reader focus',
                 'resizing, active/background closure and empty-to-reopen preserve tab visibility and identity',
+                'document tools reset and backward Find starts at the last match',
+                'save results and warnings stay visible until acknowledged',
             ):
                 if milestone not in result.stdout:
                     raise RuntimeError('Document tabs diagnostic did not complete: ' + milestone)
+            # One, three and twelve documents in both themes at the minimum window size.
+            if result.stdout.count('tabs: compact layout 900x540 ') != 6:
+                raise RuntimeError('Compact layout was not measured in all six minimum-size cases')
             if fixture.read_bytes() != original:
                 raise RuntimeError('Document tabs diagnostic changed its source PDF')
         context = 'explicit Windows fixture desktop' if os.name == 'nt' else 'private authenticated X11 display'

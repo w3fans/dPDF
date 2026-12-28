@@ -103,11 +103,12 @@ impl Check {
             3 if changed => {
                 self.verify(app, ui, "sidebar")?;
                 self.remember(app, ui);
+                self.scale_before_zoom = app.layout.as_ref().unwrap().scale;
                 ui.set_search_visible(true);
                 self.phase = 4;
             }
-            4 if changed => {
-                self.verify(app, ui, "search panel")?;
+            4 => {
+                self.verify_overlay(app, ui, changed, "opening Find")?;
                 self.remember(app, ui);
                 let size = self.original_size.unwrap();
                 ui.window().set_size(slint::PhysicalSize::new(
@@ -131,11 +132,12 @@ impl Check {
             7 if changed => {
                 self.verify(app, ui, "sidebar restored")?;
                 self.remember(app, ui);
+                self.scale_before_zoom = app.layout.as_ref().unwrap().scale;
                 ui.set_search_visible(false);
                 self.phase = 8;
             }
-            8 if changed => {
-                self.verify(app, ui, "search panel closed")?;
+            8 => {
+                self.verify_overlay(app, ui, changed, "closing Find")?;
                 println!(
                     "viewport: case={} mode={mode:?} zoom={zoom:?} rotation={} retained the reading point",
                     self.case,
@@ -167,10 +169,12 @@ impl Check {
                     ui.get_zoom_field_window_y() + 10.0,
                 );
                 let toolbar_height = ui.get_reader_toolbar_height();
+                let window = ui.window();
+                let window_width = window.size().to_logical(window.scale_factor()).width;
                 anyhow::ensure!(
-                    toolbar_height <= 44.0
+                    (toolbar_height - 36.0).abs() < 0.5
                         && p.x > 80.0
-                        && p.x < ui.get_tab_strip_width()
+                        && p.x < window_width
                         && (0.0..toolbar_height).contains(&p.y),
                     "Zoom input is outside the single reader toolbar ({toolbar_height}px): {p:?}"
                 );
@@ -281,6 +285,23 @@ impl Check {
             (ui.get_viewport_width(), ui.get_viewport_height()),
             (ui.get_scroll_x(), ui.get_scroll_y()),
         );
+    }
+
+    /// Find covers part of the canvas, so it must not resize, zoom or scroll it.
+    fn verify_overlay(
+        &self,
+        app: &Application,
+        ui: &Workspace,
+        changed: bool,
+        change: &str,
+    ) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !changed
+                && (app.layout.as_ref().unwrap().scale - self.scale_before_zoom).abs() < 0.00001,
+            "The viewport or zoom changed while {change}, case={}",
+            self.case
+        );
+        self.verify(app, ui, change)
     }
 
     fn verify(&self, app: &Application, ui: &Workspace, change: &str) -> anyhow::Result<()> {

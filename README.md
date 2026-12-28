@@ -96,6 +96,11 @@ developer contact and a local expandable QR code. Slint attribution appears in
 that window. Opening About makes no network requests; links open only on action.
 Support opens dPDF's dedicated donation page on idz.si; contributions are optional.
 
+The reader uses one 36 px row for tools, documents, page number and zoom.
+Use the down arrow beside the tabs to see all open documents. In narrow windows
+the **…** menu includes Save and Print. F9 toggles the sidebar. The eye icon
+opens the View menu, where you can bring back the detailed status bar.
+
 Open PDFs with Ctrl+O, command-line file arguments, or file drops into the document
 area. Select tabs or press Ctrl+Tab / Ctrl+Shift+Tab to cycle forward/backward;
 Ctrl+W closes the active tab. The selected tab scrolls into view, including after
@@ -112,7 +117,7 @@ Toolbar zoom and Ctrl++/Ctrl+- retain the reading point near the view center;
 enter a whole percentage from 10% to 600% in the zoom field and press Enter.
 Escape or leaving the field cancels an uncommitted percentage.
 Ctrl+wheel zooms around the pointer over a page; Ctrl+0 fits width. Fit Page, 100%, view rotation and layout
-controls are on the toolbar. F9 toggles the sidebar.
+controls are in the View menu.
 Arrow keys scroll, Space and Shift+Space move by a screen, and Home and End go to
 the first and last page. Click a PDF link to follow it; Alt+Left returns. Web and
 email links open in the default application. The theme button switches
@@ -294,7 +299,7 @@ The app reports the reason and leaves the original and existing output intact.
 Other page edits retain the primary catalog and its attachment inventory.
 Complex form and annotation compatibility remains under qualification.
 
-Theme, sidebar visibility,
+Theme, sidebar and status bar visibility,
 view layout, printer name, and print scaling persist in `preferences.json` under
 `$XDG_CONFIG_HOME/dPDF` (or `~/.config/dPDF`) on Linux and `%APPDATA%\dPDF` on Windows.
 `DPDF_CONFIG_DIR` can override that directory. PDF paths and search text are not
